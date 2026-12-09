@@ -23,6 +23,7 @@ import {
 } from '../../modules/role'
 import { distillRole, extractRoleFromDialogue } from '../../modules/role/distill'
 import type { Role } from '../../shared/types'
+import { ShareLinkImport } from '../../shared/ShareLinkImport'
 import {
   Alert,
   Button,
@@ -66,9 +67,8 @@ export function RolesPage() {
   const [distilling, setDistilling] = useState(false)
   const [distillError, setDistillError] = useState<string | null>(null)
 
-  // 需求 4：导入对话提取
+  // 需求 4 + 分享链接适配：导入对话提取
   const [showImport, setShowImport] = useState(false)
-  const [dialogue, setDialogue] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [extractError, setExtractError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -93,7 +93,6 @@ export function RolesPage() {
     setFormError(null)
     setDistillError(null)
     setShowImport(false)
-    setDialogue('')
     setExtractError(null)
     setShowForm(true)
   }
@@ -107,7 +106,6 @@ export function RolesPage() {
     setFormError(null)
     setDistillError(null)
     setShowImport(false)
-    setDialogue('')
     setExtractError(null)
     setShowForm(true)
   }
@@ -180,9 +178,14 @@ export function RolesPage() {
     }
   }
 
-  /** 需求 4：从粘贴的对话中提取 */
-  const handleExtract = async () => {
-    if (!dialogue.trim()) {
+  /**
+   * 需求 4 + 分享链接适配：从对话文本中提取角色信息。
+   *
+   * 文本来源有三种：分享链接引导粘贴、文件导入、直接粘贴。
+   * 三者最终都走同一条蒸馏链路。
+   */
+  const handleExtract = async (dialogueText: string) => {
+    if (!dialogueText.trim()) {
       setExtractError('请先粘贴或导入对话内容')
       return
     }
@@ -194,7 +197,10 @@ export function RolesPage() {
     setExtracting(true)
     setExtractError(null)
     try {
-      const outcome = await extractRoleFromDialogue(providerConfig, dialogue)
+      const outcome = await extractRoleFromDialogue(
+        providerConfig,
+        dialogueText,
+      )
       if (outcome.ok && outcome.data) {
         const d = outcome.data
         // 只覆盖模型给出值的字段，保留用户已填内容
@@ -216,14 +222,15 @@ export function RolesPage() {
     }
   }
 
-  /** 需求 4：从文件导入对话 */
+  /** 需求 4：从文件导入对话，读完直接提取 */
   const handleFileImport = async (file: File) => {
     try {
       const text = await file.text()
-      setDialogue(text)
       setShowImport(true)
       setExtractError(null)
-      setToast(`已导入 ${file.name}`)
+      setToast(`已读取 ${file.name}（${text.length} 字）`)
+      // 读入后直接走提取链路，省去用户再点一次
+      await handleExtract(text)
     } catch {
       setExtractError('读取文件失败，请改用复制粘贴')
     }
@@ -285,13 +292,21 @@ export function RolesPage() {
             </Button>
           </div>
 
-          {/* 需求 4：导入与 AI 的对话，提取有效信息 */}
+          {/* 需求 4 + 分享链接适配：导入与 AI 的对话，提取有效信息 */}
           {showImport && (
-            <div className="space-y-3 rounded-xl border border-line bg-elevated/40 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-medium text-ink">
-                  导入与 AI 的对话
-                </div>
+            <div className="space-y-3">
+              {/* 分享链接导入（识别平台 + 引导粘贴） */}
+              <ShareLinkImport
+                idPrefix="role"
+                actionLabel="提取信息填入表单"
+                loading={extracting}
+                disabled={!hasModel}
+                error={extractError}
+                onExtract={(text) => void handleExtract(text)}
+              />
+
+              {/* 文件导入 */}
+              <div className="flex flex-wrap items-center gap-2 px-1">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -303,40 +318,14 @@ export function RolesPage() {
                   }}
                   className="hidden"
                 />
+                <span className="text-xs text-ink-3">或者</span>
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => fileInputRef.current?.click()}
+                  icon={<IconDownload className="h-4 w-4" />}
                 >
-                  选择文件
-                </Button>
-              </div>
-
-              <Field
-                label="对话内容"
-                htmlFor="role-dialogue"
-                extra={dialogue.length ? `${dialogue.length} 字` : undefined}
-              >
-                <textarea
-                  id="role-dialogue"
-                  value={dialogue}
-                  onChange={(e) => setDialogue(e.target.value)}
-                  rows={6}
-                  className="input resize-y leading-relaxed"
-                />
-              </Field>
-
-              {extractError && <Alert tone="danger">{extractError}</Alert>}
-
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={handleExtract}
-                  loading={extracting}
-                  disabled={!hasModel}
-                  icon={<IconSparkle className="h-4 w-4" />}
-                >
-                  {extracting ? '提取中' : '提取信息填入表单'}
+                  从文件导入对话
                 </Button>
               </div>
             </div>
@@ -490,15 +479,37 @@ export function RolesPage() {
                         </p>
                       )}
 
-                      {role.distilled && (
-                        <div className="rounded-lg bg-elevated/60 p-3">
-                          <div className="mb-1 text-xs font-medium uppercase tracking-wider text-ink-3">
-                            蒸馏结果
+                      {/*
+                        蒸馏信息展示（用户要求：保留并展示，起到提示作用）。
+                        这是 AI 对该角色的理解，每次提示词增强时都会作为补充注入。
+                      */}
+                      {role.distilled ? (
+                        <div className="rounded-xl border border-brand/20 bg-brand/5 p-3.5">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
+                            <IconSparkle className="h-3.5 w-3.5 text-brand" />
+                            <span className="text-xs font-semibold tracking-wide text-brand">
+                              角色核心要领
+                            </span>
+                            <span className="text-xs text-ink-3">
+                              {role.distilled.length} 字
+                              {role.distilledAt
+                                ? ` · 蒸馏于 ${new Date(
+                                    role.distilledAt,
+                                  ).toLocaleDateString('zh-CN')}`
+                                : ''}
+                            </span>
                           </div>
                           <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
                             {role.distilled}
                           </p>
+                          <p className="mt-2 text-[11px] text-ink-3">
+                            使用该角色做提示词增强时，这段内容会作为补充自动注入
+                          </p>
                         </div>
+                      ) : (
+                        <p className="text-xs text-ink-3">
+                          尚未蒸馏。点「蒸馏」让 AI 提炼这个角色的核心要领。
+                        </p>
                       )}
                     </div>
 

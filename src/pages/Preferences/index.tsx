@@ -24,6 +24,7 @@ import {
 } from '../../modules/learning'
 import { redact, type SessionMap } from '../../modules/privacy'
 import type { Candidate, Preference } from '../../shared/types'
+import { ShareLinkImport } from '../../shared/ShareLinkImport'
 import {
   Alert,
   Button,
@@ -43,7 +44,6 @@ import {
   IconPencil,
   IconPlus,
   IconSliders,
-  IconSparkle,
 } from '../../shared/icons'
 
 /** 状态 → 展示文案与色调 */
@@ -71,7 +71,6 @@ export function PreferencesPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingContent, setEditingContent] = useState('')
 
-  const [dialogue, setDialogue] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -130,8 +129,14 @@ export function PreferencesPage() {
     await reload()
   }
 
-  const handleExtract = async () => {
-    if (!dialogue.trim()) {
+  /**
+   * 从对话中抽取候选偏好。
+   *
+   * 文本来源：分享链接引导粘贴、文件导入、或直接粘贴。
+   * 抽取前先脱敏（BR-07），候选必须用户确认才入库（BR-10）。
+   */
+  const handleExtract = async (dialogueText: string) => {
+    if (!dialogueText.trim()) {
       setError('请先粘贴对话内容')
       return
     }
@@ -145,7 +150,7 @@ export function PreferencesPage() {
     try {
       // 脱敏后再送模型
       const sessionMap: SessionMap = new Map()
-      const redacted = await redact(dialogue, true, sessionMap)
+      const redacted = await redact(dialogueText, true, sessionMap)
 
       const outcome = await extractCandidates(
         providerConfig,
@@ -158,7 +163,6 @@ export function PreferencesPage() {
         setError(outcome.errorMessage ?? '抽取失败')
       } else {
         setToast(`抽取到 ${outcome.candidates.length} 条候选偏好`)
-        setDialogue('')
       }
       await reload()
     } catch (e) {
@@ -432,36 +436,19 @@ export function PreferencesPage() {
         )}
       </Section>
 
-      {/* 从对话中学习 */}
+      {/* 从对话中学习（已适配分享链接导入） */}
       <Section
         title="从对话中学习"
-        description="粘贴一段你和 AI 的对话，叠影会找出你反复表达的沟通要求。候选必须由你确认后才会写入偏好库。"
+        description="粘贴或导入一段你和 AI 的对话，叠影会找出你反复表达的沟通要求。候选必须由你确认后才会写入偏好库。"
       >
-        <Card className="space-y-4">
-          <Field
-            label="对话内容"
-            htmlFor="dialogue"
-            extra={dialogue.length ? `${dialogue.length} 字` : undefined}
-          >
-            <textarea
-              id="dialogue"
-              value={dialogue}
-              onChange={(e) => setDialogue(e.target.value)}
-              rows={5}
-              className="input resize-y leading-relaxed"
-            />
-          </Field>
-          <div className="flex justify-end">
-            <Button
-              onClick={handleExtract}
-              loading={extracting}
-              disabled={!hasModel}
-              icon={<IconSparkle className="h-4 w-4" />}
-            >
-              {extracting ? '抽取中' : '抽取候选偏好'}
-            </Button>
-          </div>
-        </Card>
+        <ShareLinkImport
+          idPrefix="pref"
+          actionLabel="抽取候选偏好"
+          loading={extracting}
+          disabled={!hasModel}
+          error={error}
+          onExtract={(text) => void handleExtract(text)}
+        />
       </Section>
 
       {/* 待审队列 */}
