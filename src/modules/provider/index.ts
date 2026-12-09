@@ -10,6 +10,7 @@
  * 约束：不引入 SDK 硬依赖，用 fetch 直连，兼容 OpenAI 协议
  * （DeepSeek / Claude 兼容网关 / Ollama）。
  */
+import { fixed, translate, zh, type Locale } from '../../shared/i18n'
 
 /**
  * 调用用途：决定温度、token 上限与超时。
@@ -131,7 +132,7 @@ export const PROVIDER_PRESETS: Array<
     modelId: 'deepseek-chat',
     modelName: 'DeepSeek Chat',
     supportsJsonMode: true,
-    hint: '国内可直连，性价比高',
+    hint: fixed('国内可直连，性价比高'),
   },
   {
     providerName: 'OpenAI',
@@ -139,23 +140,23 @@ export const PROVIDER_PRESETS: Array<
     modelId: 'gpt-4o-mini',
     modelName: 'GPT-4o mini',
     supportsJsonMode: true,
-    hint: '需要可访问的网络环境',
+    hint: fixed('需要可访问的网络环境'),
   },
   {
-    providerName: 'Ollama 本地',
+    providerName: fixed('Ollama 本地'),
     baseUrl: 'http://localhost:11434/v1',
     modelId: 'qwen2.5:7b',
-    modelName: 'Qwen2.5 7B（本地）',
+    modelName: fixed('Qwen2.5 7B（本地）'),
     supportsJsonMode: false,
-    hint: '完全离线，数据不出本机',
+    hint: fixed('完全离线，数据不出本机'),
   },
   {
-    providerName: '自定义 OpenAI 兼容',
+    providerName: fixed('自定义 OpenAI 兼容'),
     baseUrl: '',
     modelId: '',
-    modelName: '自定义模型',
+    modelName: fixed('自定义模型'),
     supportsJsonMode: true,
-    hint: '填写任何兼容 OpenAI 协议的地址',
+    hint: fixed('填写任何兼容 OpenAI 协议的地址'),
   },
 ]
 
@@ -225,8 +226,8 @@ export async function callModel(
     return {
       ok: false,
       code: 'ERR-007',
-      message: '尚未配置模型，去设置',
-      detail: 'config 为空或缺少 baseUrl / modelId',
+      message: fixed('尚未配置模型，去设置'),
+      detail: fixed('config 为空或缺少 baseUrl / modelId'),
     }
   }
 
@@ -236,8 +237,8 @@ export async function callModel(
     return {
       ok: false,
       code: 'ERR-007',
-      message: '尚未配置模型，去设置',
-      detail: '缺少 API Key',
+      message: fixed('尚未配置模型，去设置'),
+      detail: fixed('缺少 API Key'),
     }
   }
 
@@ -296,7 +297,7 @@ export async function callModel(
         return {
           ok: false,
           code: 'ERR-003',
-          message: '模型服务暂时不可用，请稍后重试',
+          message: fixed('模型服务暂时不可用，请稍后重试'),
           detail,
         }
       }
@@ -309,8 +310,8 @@ export async function callModel(
         return {
           ok: false,
           code: 'ERR-003',
-          message: '模型服务暂时不可用，请稍后重试',
-          detail: '响应体缺少 choices[0].message.content',
+          message: fixed('模型服务暂时不可用，请稍后重试'),
+          detail: fixed('响应体缺少 choices[0].message.content'),
         }
       }
 
@@ -328,8 +329,8 @@ export async function callModel(
         return {
           ok: false,
           code: 'ERR-002',
-          message: '生成超时（15 秒），可重试或缩短需求描述',
-          detail: `超过 ${timeoutMs}ms 未响应`,
+          message: fixed('生成超时（15 秒），可重试或缩短需求描述'),
+          detail: fixed('等待模型响应超时'),
         }
       }
 
@@ -343,7 +344,7 @@ export async function callModel(
         return {
           ok: false,
           code: 'ERR-008',
-          message: '连接中断，输入内容已保留',
+          message: fixed('连接中断，输入内容已保留'),
           detail: describeError(error),
         }
       }
@@ -351,7 +352,7 @@ export async function callModel(
       return {
         ok: false,
         code: 'ERR-003',
-        message: '模型服务暂时不可用，请稍后重试',
+        message: fixed('模型服务暂时不可用，请稍后重试'),
         detail: describeError(error),
       }
     }
@@ -361,7 +362,7 @@ export async function callModel(
   return {
     ok: false,
     code: 'ERR-003',
-    message: '模型服务暂时不可用，请稍后重试',
+    message: fixed('模型服务暂时不可用，请稍后重试'),
     detail: describeError(lastError),
   }
 }
@@ -405,16 +406,29 @@ function extractContent(data: unknown): string | null {
  */
 export async function testConnection(
   config: ProviderConfig,
+  /** 界面语言：决定测试结果与错误详情的措辞 */
+  locale: Locale = 'zh-CN',
 ): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
   const outcome = await callModel(config, {
     kind: 'suggest',
-    systemPrompt: '你只回复 JSON。',
-    userMessage: '回复 {"ok":true}',
+    systemPrompt: zh('你只回复 JSON。'),
+    userMessage: zh('回复 {"ok":true}'),
     maxTokens: 20,
   })
 
   if (outcome.ok) {
-    return { ok: true, message: `连接成功，模型 ${config.modelId} 可用` }
+    return {
+      ok: true,
+      message: translate(locale, '连接成功，模型 {model} 可用', {
+        model: config.modelId,
+      }),
+    }
   }
-  return { ok: false, message: `${outcome.message}（${outcome.detail}）` }
+  return {
+    ok: false,
+    message: translate(locale, '{message}（{detail}）', {
+      message: translate(locale, outcome.message),
+      detail: translate(locale, outcome.detail),
+    }),
+  }
 }

@@ -12,7 +12,7 @@ import { useApp } from '../../app/context'
 import { listRoles } from '../../modules/role'
 import { mergeDialogueIntoRole } from '../../modules/role/merge'
 import type { Role } from '../../shared/types'
-import { useI18n } from '../../shared/i18n'
+import { fixed, useI18n } from '../../shared/i18n'
 import {
   Alert,
   Button,
@@ -70,9 +70,9 @@ export function ImportPage({ onGoHandoff }: Props) {
       const text = await file.text()
       setDialogue(text)
       setError(null)
-      setToast(`已读取 ${file.name}（${text.length} 字）`)
+      setToast(t('已读取 {file}（{n} 字）', { file: file.name, n: text.length }))
     } catch {
-      setError('读取文件失败，请改用复制粘贴')
+      setError(t('读取文件失败，请改用复制粘贴'))
     }
   }
 
@@ -81,11 +81,11 @@ export function ImportPage({ onGoHandoff }: Props) {
     setResult(null)
 
     if (!dialogue.trim()) {
-      setError(t('import.needDialogue'))
+      setError(t('请先粘贴或导入对话内容'))
       return
     }
     if (!roleId) {
-      setError(t('import.selectRoleRequired'))
+      setError(t('请先选择角色'))
       return
     }
 
@@ -97,7 +97,7 @@ export function ImportPage({ onGoHandoff }: Props) {
 
     // 用处一：蒸馏并融入角色
     if (!hasModel) {
-      setError(t('common.modelMissing'))
+      setError(t('尚未配置模型，去设置'))
       return
     }
 
@@ -110,14 +110,14 @@ export function ImportPage({ onGoHandoff }: Props) {
       )
       if (outcome.ok && outcome.distilled) {
         setResult(outcome.distilled)
-        setToast(t('import.roleUpdated'))
+        setToast(t('已把对话蒸馏并融入角色'))
         // 刷新角色列表，让蒸馏结果立即可见
         setRoles(await listRoles())
       } else {
-        setError(outcome.errorMessage ?? '处理失败')
+        setError(t(outcome.errorMessage ?? fixed('处理失败')))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '处理失败')
+      setError(t(e instanceof Error ? e.message : fixed('处理失败')))
     } finally {
       setProcessing(false)
     }
@@ -125,16 +125,19 @@ export function ImportPage({ onGoHandoff }: Props) {
 
   return (
     <PageContainer>
-      <PageHeader title={t('import.title')} description={t('import.desc')} />
+      <PageHeader
+        title={t('导入')}
+        description={t('导入与 AI 的对话，勾选这段对话的用途。')}
+      />
 
       <Card className="space-y-6">
         {/* 对话内容 */}
         <Field
-          label={t('import.dialogue')}
+          label={t('对话内容')}
           htmlFor="import-dialogue"
           required
-          extra={dialogue.length ? `${dialogue.length} 字` : undefined}
-          hint={t('import.dialogueHint')}
+          extra={dialogue.length ? t('{n} 字', { n: dialogue.length }) : undefined}
+          hint={t('把和 AI 的对话整段粘贴到这里，或从文件导入')}
         >
           <div className="space-y-2">
             <textarea
@@ -162,7 +165,7 @@ export function ImportPage({ onGoHandoff }: Props) {
                 onClick={() => fileInputRef.current?.click()}
                 icon={<IconDownload className="h-4 w-4" />}
               >
-                {t('import.fromFile')}
+                {t('从文件导入')}
               </Button>
               {dialogue && (
                 <Button
@@ -173,7 +176,7 @@ export function ImportPage({ onGoHandoff }: Props) {
                     setResult(null)
                   }}
                 >
-                  {t('common.close')}
+                  {t('清空')}
                 </Button>
               )}
             </div>
@@ -182,13 +185,13 @@ export function ImportPage({ onGoHandoff }: Props) {
 
         {/* 选择角色 */}
         <Field
-          label={t('import.selectRole')}
+          label={t('选择角色')}
           htmlFor="import-role"
           required
-          hint={t('import.selectRoleHint')}
+          hint={t('这段对话会关联到该角色')}
         >
           {roles.length === 0 ? (
-            <Alert tone="warning">{t('roles.empty')}</Alert>
+            <Alert tone="warning">{t('还没有角色')}</Alert>
           ) : (
             <div className="relative">
               <select
@@ -199,7 +202,7 @@ export function ImportPage({ onGoHandoff }: Props) {
               >
                 {roles.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.name || '未命名角色'}
+                    {r.name || t('未命名角色')}
                   </option>
                 ))}
               </select>
@@ -214,12 +217,12 @@ export function ImportPage({ onGoHandoff }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <IconUser className="h-4 w-4 text-ink-3" />
               <span className="text-sm font-medium text-ink">
-                {selectedRole.name || '未命名角色'}
+                {selectedRole.name || t('未命名角色')}
               </span>
               {selectedRole.distilled ? (
-                <Pill tone="success">{t('roles.distilled')}</Pill>
+                <Pill tone="success">{t('已蒸馏')}</Pill>
               ) : (
-                <Pill tone="neutral">{t('roles.notDistilled')}</Pill>
+                <Pill tone="neutral">{t('未蒸馏')}</Pill>
               )}
             </div>
             {selectedRole.positioning && (
@@ -238,21 +241,25 @@ export function ImportPage({ onGoHandoff }: Props) {
         {/* 勾选用处 */}
         <div className="space-y-2">
           <div className="text-xs font-medium uppercase tracking-wider text-ink-2">
-            {t('import.purpose')}
+            {t('这段对话的用途')}
           </div>
-          <div role="radiogroup" aria-label={t('import.purpose')} className="grid gap-3 sm:grid-cols-2">
+          <div
+            role="radiogroup"
+            aria-label={t('这段对话的用途')}
+            className="grid gap-3 sm:grid-cols-2"
+          >
             {(
               [
                 {
                   value: 'role' as const,
-                  title: t('import.purposeRole'),
-                  desc: t('import.purposeRoleDesc'),
+                  title: t('改进已保存的角色'),
+                  desc: t('把这段对话蒸馏，融入所选角色的信息特征'),
                   icon: <IconUser className="h-4 w-4" />,
                 },
                 {
                   value: 'handoff' as const,
-                  title: t('import.purposeHandoff'),
-                  desc: t('import.purposeHandoffDesc'),
+                  title: t('生成交接单'),
+                  desc: t('把这段对话与所选角色的特征综合，生成一份交接单'),
                   icon: <IconHandoff className="h-4 w-4" />,
                 },
               ] as const
@@ -295,7 +302,7 @@ export function ImportPage({ onGoHandoff }: Props) {
         {error && <Alert tone="danger">{error}</Alert>}
 
         {purpose === 'role' && !hasModel && (
-          <Alert tone="warning">{t('common.modelMissing')}</Alert>
+          <Alert tone="warning">{t('尚未配置模型')}</Alert>
         )}
 
         <div className="flex justify-end">
@@ -312,8 +319,8 @@ export function ImportPage({ onGoHandoff }: Props) {
             }
           >
             {purpose === 'handoff'
-              ? `${t('import.start')} → ${t('nav.handoff')}`
-              : t('import.start')}
+              ? `${t('开始处理')} → ${t('交接单')}`
+              : t('开始处理')}
           </Button>
         </div>
       </Card>
@@ -324,22 +331,24 @@ export function ImportPage({ onGoHandoff }: Props) {
           <div className="flex items-center gap-2">
             <IconSparkle className="h-4 w-4 text-brand" />
             <h2 className="text-base font-semibold tracking-tight text-ink">
-              {t('roles.coreEssence')}
+              {t('角色核心要领')}
             </h2>
-            <Pill tone="success">{t('import.roleUpdated')}</Pill>
+            <Pill tone="success">{t('已把对话蒸馏并融入角色')}</Pill>
           </div>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
             {result}
           </p>
-          <p className="text-xs text-ink-3">{t('roles.distillHint')}</p>
+          <p className="text-xs text-ink-3">
+            {t('使用该角色做提示词增强时，这段内容会作为补充自动注入')}
+          </p>
         </Card>
       )}
 
       {!dialogue && !result && (
         <EmptyState
           icon={<IconDownload className="h-6 w-6" />}
-          title={t('import.title')}
-          description={t('import.desc')}
+          title={t('导入')}
+          description={t('导入与 AI 的对话，勾选这段对话的用途。')}
         />
       )}
 

@@ -30,6 +30,7 @@ import type { EffectivePreference } from '../role'
 import type { OverrideHit } from '../retrieval'
 import { renderPreferencesBlock } from '../retrieval'
 import type { Role } from '../../shared/types'
+import { translate, zh, type Locale } from '../../shared/i18n'
 
 /** schema 校验失败重试上限（文档 10.1 / BR-04） */
 const SCHEMA_RETRIES = 2
@@ -168,11 +169,14 @@ export function buildDegradedEnhance(
   role: Role | null,
   userRequest: string,
   injected: EffectivePreference[],
+  /** 界面语言：决定降级结果里的兜底文案 */
+  locale: Locale = 'zh-CN',
 ): EnhanceResult {
+  const t = (key: string) => translate(locale, key)
   return {
     roleSetting: {
-      roleName: role?.name ?? '通用模式',
-      positioning: role?.positioning ?? '未选择角色，按通用方式处理',
+      roleName: role?.name ?? t('通用模式'),
+      positioning: role?.positioning ?? t('未选择角色，按通用方式处理'),
       tone: role?.tone ?? null,
     },
     taskDescription: userRequest,
@@ -182,8 +186,8 @@ export function buildDegradedEnhance(
       preferenceId: item.preference.id,
       evidence: item.preference.evidenceQuote,
     })),
-    outputFormat: '无额外要求',
-    expectedDeliverable: '（降级模式，未生成）',
+    outputFormat: t('无额外要求'),
+    expectedDeliverable: t('（降级模式，未生成）'),
     confidence: 0,
   }
 }
@@ -206,6 +210,8 @@ export interface EnhanceInput {
   terms: Array<{ zh: string; en: string }>
   /** BR-08.1 术语锁定段（语言为 en 或 both 时非空） */
   terminologyBlock?: string
+  /** 界面语言：决定降级与错误文案的措辞 */
+  locale?: Locale
 }
 
 /** 增强结果 */
@@ -238,11 +244,12 @@ export interface EnhanceOutput {
  * 增强主流程：模板渲染 → 调用 → Zod 校验 → 置信度 → 降级 → 落库。
  */
 export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
+  const locale = input.locale ?? 'zh-CN'
   const template = getTemplate('enhance')
   const promptVersion = getPromptVersion('enhance')
 
   const systemPromptBase = renderTemplate(template, {
-    preferences_block: renderPreferencesBlock(input.injected, input.overridden),
+    preferences_block: renderPreferencesBlock(input.injected, input.overridden, locale),
     language: input.language,
     length_tier: input.lengthTier,
     user_request: input.redactedRequest,
@@ -257,7 +264,9 @@ export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
   // 每次使用该角色做提示词增强时，都把蒸馏得到的角色描述作为补充注入。
   // 蒸馏文本由用户在角色页触发生成并保存，这里只读取使用。
   if (input.role?.distilled?.trim()) {
-    systemPrompt = `${systemPrompt}\n\n【角色深度理解】（由角色档案蒸馏得到，请据此把握该角色的特征与要求）\n${input.role.distilled.trim()}`
+    systemPrompt = `${systemPrompt}\n\n${zh(
+      '【角色深度理解】（由角色档案蒸馏得到，请据此把握该角色的特征与要求）',
+    )}\n${input.role.distilled.trim()}`
   }
 
   let schemaRetries = 0
@@ -300,8 +309,8 @@ export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
     if (parsed === null) {
       schemaRetries += 1
       lastErrorCode = 'ERR-004'
-      lastErrorMessage = '本次生成异常，已降级为基础结构'
-      failedFields = ['(无法解析为 JSON)']
+      lastErrorMessage = translate(locale, '本次生成异常，已降级为基础结构')
+      failedFields = [translate(locale, '（无法解析为 JSON）')]
       continue
     }
 
@@ -364,7 +373,7 @@ export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
     schemaRetries += 1
     failedFields = validated.failedFields
     lastErrorCode = 'ERR-004'
-    lastErrorMessage = '本次生成异常，已降级为基础结构'
+    lastErrorMessage = translate(locale, '本次生成异常，已降级为基础结构')
   }
 
   // ---- 重试耗尽：走降级路径（BR-04）----
@@ -373,6 +382,7 @@ export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
     input.role,
     input.userRequest,
     input.injected,
+    locale,
   )
 
   const gen = createGeneration({
@@ -423,6 +433,8 @@ export interface HandoffInput {
   lengthTier: LengthTier
   keyPreferences: string[]
   terms: Array<{ zh: string; en: string }>
+  /** 界面语言：决定降级与错误文案的措辞 */
+  locale?: Locale
 }
 
 /** 交接单输出 */
@@ -441,22 +453,22 @@ export interface HandoffOutput {
 /** 把角色信息渲染成模板里的【当前角色】段落 */
 export function renderRoleBlock(role: Role | null, keyPreferences: string[]): string {
   if (!role) {
-    return '（未选择角色，按通用方式处理）'
+    return zh('（未选择角色，按通用方式处理）')
   }
 
-  const lines = [
-    `角色名：${role.name}`,
-    `定位：${role.positioning}`,
+  const lines: string[] = [
+    zh(`角色名：${role.name}`),
+    zh(`定位：${role.positioning}`),
   ]
-  if (role.tone) lines.push(`语气：${role.tone}`)
+  if (role.tone) lines.push(zh(`语气：${role.tone}`))
   if (role.knowledgeScope?.length) {
-    lines.push(`知识范围：${role.knowledgeScope.join('、')}`)
+    lines.push(zh(`知识范围：${role.knowledgeScope.join('、')}`))
   }
   if (role.deliverableFormat) {
-    lines.push(`交付物格式：${role.deliverableFormat}`)
+    lines.push(zh(`交付物格式：${role.deliverableFormat}`))
   }
   if (keyPreferences.length > 0) {
-    lines.push(`关键偏好：${keyPreferences.join('；')}`)
+    lines.push(zh(`关键偏好：${keyPreferences.join('；')}`))
   }
 
   return lines.join('\n')
@@ -466,15 +478,18 @@ export function renderRoleBlock(role: Role | null, keyPreferences: string[]): st
 function buildDegradedHandoff(
   role: Role | null,
   keyPreferences: string[],
+  /** 界面语言：决定降级结果里的兜底文案 */
+  locale: Locale = 'zh-CN',
 ): HandoffDoc {
+  const t = (key: string) => translate(locale, key)
   return {
     roleSetting: {
-      roleName: role?.name ?? '通用模式',
-      positioning: role?.positioning ?? '未选择角色',
+      roleName: role?.name ?? t('通用模式'),
+      positioning: role?.positioning ?? t('未选择角色'),
       tone: role?.tone ?? null,
       keyPreferences: keyPreferences.slice(0, 5),
     },
-    background: '（降级模式，未能整理对话背景，请手动补充）',
+    background: t('（降级模式，未能整理对话背景，请手动补充）'),
     completed: [],
     decisions: [],
     rejectedApproaches: [],
@@ -485,6 +500,7 @@ function buildDegradedHandoff(
 }
 
 export async function runHandoff(input: HandoffInput): Promise<HandoffOutput> {
+  const locale = input.locale ?? 'zh-CN'
   const template = getTemplate('handoff')
   const promptVersion = getPromptVersion('handoff')
 
@@ -526,7 +542,7 @@ export async function runHandoff(input: HandoffInput): Promise<HandoffOutput> {
     if (parsed === null) {
       schemaRetries += 1
       lastErrorCode = 'ERR-004'
-      lastErrorMessage = '本次生成异常，已降级为基础结构'
+      lastErrorMessage = translate(locale, '本次生成异常，已降级为基础结构')
       continue
     }
 
@@ -563,11 +579,11 @@ export async function runHandoff(input: HandoffInput): Promise<HandoffOutput> {
 
     schemaRetries += 1
     lastErrorCode = 'ERR-004'
-    lastErrorMessage = '本次生成异常，已降级为基础结构'
+    lastErrorMessage = translate(locale, '本次生成异常，已降级为基础结构')
   }
 
   // 降级
-  const result = buildDegradedHandoff(input.role, input.keyPreferences)
+  const result = buildDegradedHandoff(input.role, input.keyPreferences, locale)
 
   const gen = createGeneration({
     type: 'handoff',

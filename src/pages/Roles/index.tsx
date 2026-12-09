@@ -24,6 +24,7 @@ import {
 import { distillRole, extractRoleFromDialogue } from '../../modules/role/distill'
 import type { Role } from '../../shared/types'
 import { SummaryImport } from '../../shared/SummaryImport'
+import { fixed, formatDate, useI18n } from '../../shared/i18n'
 import { PreferencesPage } from '../Preferences'
 import { parseRoleSummary } from '../../modules/import/summary'
 import {
@@ -52,6 +53,7 @@ import {
 export function RolesPage() {
   const { refreshRoles, setCurrentRoleId, currentRoleId, providerConfig, hasModel } =
     useApp()
+  const { t, locale } = useI18n()
 
   const [roles, setRoles] = useState<Role[]>([])
   const [editing, setEditing] = useState<Role | null>(null)
@@ -126,7 +128,7 @@ export function RolesPage() {
       description.trim()
 
     if (!hasAny) {
-      setFormError('请至少填写其中一项')
+      setFormError(t('请至少填写其中一项'))
       return
     }
 
@@ -156,7 +158,7 @@ export function RolesPage() {
     if (hasModel) {
       await handleDistill(roleId, true)
     } else {
-      setToast('角色已保存。未配置模型，暂无法蒸馏')
+      setToast(t('角色已保存。未配置模型，暂无法蒸馏'))
     }
   }
 
@@ -167,15 +169,15 @@ export function RolesPage() {
     try {
       const outcome = await distillRole(providerConfig, roleId)
       if (outcome.ok) {
-        setToast(silent ? '角色已保存并完成蒸馏' : '蒸馏完成')
+        setToast(silent ? t('角色已保存并完成蒸馏') : t('蒸馏完成'))
         await reload()
         await refreshRoles()
       } else {
-        setDistillError(outcome.errorMessage ?? '蒸馏失败')
-        if (silent) setToast('角色已保存，但蒸馏失败')
+        setDistillError(t(outcome.errorMessage ?? fixed('蒸馏失败')))
+        if (silent) setToast(t('角色已保存，但蒸馏失败'))
       }
     } catch (e) {
-      setDistillError(e instanceof Error ? e.message : '蒸馏失败')
+      setDistillError(t(e instanceof Error ? e.message : fixed('蒸馏失败')))
     } finally {
       setDistilling(false)
     }
@@ -189,11 +191,11 @@ export function RolesPage() {
    */
   const handleExtract = async (dialogueText: string) => {
     if (!dialogueText.trim()) {
-      setExtractError('请先粘贴或导入对话内容')
+      setExtractError(t('请先粘贴或导入对话内容'))
       return
     }
     if (!hasModel) {
-      setExtractError('尚未配置模型，去设置')
+      setExtractError(t('尚未配置模型，去设置'))
       return
     }
 
@@ -214,12 +216,16 @@ export function RolesPage() {
 
         const filled = [d.name, d.positioning, d.description, d.deliverableFormat]
           .filter(Boolean).length
-        setToast(filled > 0 ? `已提取 ${filled} 项信息` : '未从对话中提取到有效信息')
+        setToast(
+          filled > 0
+            ? t('已提取 {n} 项信息', { n: filled })
+            : t('未从对话中提取到有效信息'),
+        )
       } else {
-        setExtractError(outcome.errorMessage ?? '提取失败')
+        setExtractError(t(outcome.errorMessage ?? fixed('提取失败')))
       }
     } catch (e) {
-      setExtractError(e instanceof Error ? e.message : '提取失败')
+      setExtractError(t(e instanceof Error ? e.message : fixed('提取失败')))
     } finally {
       setExtracting(false)
     }
@@ -231,11 +237,11 @@ export function RolesPage() {
       const text = await file.text()
       setShowImport(true)
       setExtractError(null)
-      setToast(`已读取 ${file.name}（${text.length} 字）`)
+      setToast(t('已读取 {file}（{n} 字）', { file: file.name, n: text.length }))
       // 读入后直接走提取链路，省去用户再点一次
       await handleExtract(text)
     } catch {
-      setExtractError('读取文件失败，请改用复制粘贴')
+      setExtractError(t('读取文件失败，请改用复制粘贴'))
     }
   }
 
@@ -250,7 +256,7 @@ export function RolesPage() {
 
     const parsed = parseRoleSummary(raw)
     if (!parsed.ok) {
-      setExtractError(parsed.message)
+      setExtractError(t(parsed.message))
       return
     }
 
@@ -263,21 +269,21 @@ export function RolesPage() {
 
     const filled = [d.name, d.positioning, d.description, d.deliverableFormat]
       .filter(Boolean).length
-    setToast(`已从总结导入 ${filled} 项信息`)
+    setToast(t('已从总结导入 {n} 项信息', { n: filled }))
   }
 
   /** 需求 1：一键删除 */
   const handleDelete = async (role: Role) => {
     await purgeRole(role.id)
     setConfirmDeleteId(null)
-    setToast(`「${role.name}」已删除`)
+    setToast(t('「{name}」已删除', { name: role.name }))
     await reload()
     await refreshRoles()
   }
 
   const handleDuplicate = async (role: Role) => {
-    await duplicateRole(role.id)
-    setToast('已复制角色（含偏好与术语）')
+    await duplicateRole(role.id, locale)
+    setToast(t('已复制角色（含偏好与术语）'))
     await reload()
     await refreshRoles()
   }
@@ -287,12 +293,12 @@ export function RolesPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="角色档案"
-        description="为每个身份建一套偏好，让 AI 第一次见面就知道该怎么跟你说话。"
+        title={t('角色档案')}
+        description={t('为每个身份建一套偏好，让 AI 第一次见面就知道该怎么跟你说话。')}
         action={
           !showForm && (
             <Button onClick={openCreate} icon={<IconPlus className="h-4 w-4" />}>
-              新建角色
+              {t('新建角色')}
             </Button>
           )
         }
@@ -307,7 +313,9 @@ export function RolesPage() {
                 <IconUser className="h-4 w-4" />
               </div>
               <h2 className="text-base font-semibold tracking-tight text-ink">
-                {editing ? `编辑「${editing.name || '未命名'}」` : '新建角色'}
+                {editing
+                  ? t('编辑「{name}」', { name: editing.name || t('未命名') })
+                  : t('新建角色')}
               </h2>
             </div>
 
@@ -318,7 +326,7 @@ export function RolesPage() {
               onClick={() => setShowImport((v) => !v)}
               icon={<IconDownload className="h-4 w-4" />}
             >
-              {showImport ? '收起导入' : '从对话导入'}
+              {showImport ? t('收起导入') : t('从对话导入')}
             </Button>
           </div>
 
@@ -328,7 +336,7 @@ export function RolesPage() {
               {/* 主推：让原 AI 总结后导入，不依赖模型配置 */}
               <SummaryImport
                 purpose="role"
-                actionLabel="导入到表单"
+                actionLabel={t('导入到表单')}
                 error={extractError}
                 onSubmit={handleSummaryImport}
               />
@@ -336,13 +344,13 @@ export function RolesPage() {
               {/* 备选：粘贴或导入对话原文，调用模型提取 */}
               <details className="rounded-xl border border-line bg-surface">
                 <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:text-ink">
-                  或者：粘贴对话原文，让叠影自己提取
+                  {t('或者：粘贴对话原文，让叠影自己提取')}
                 </summary>
                 <div className="space-y-3 border-t border-line p-4">
                   <Field
-                    label="对话内容"
+                    label={t('对话内容')}
                     htmlFor="role-dialogue"
-                    hint="把和 AI 的对话整段粘贴到这里，叠影会调用模型提取角色信息"
+                    hint={t('把和 AI 的对话整段粘贴到这里，叠影会调用模型提取角色信息')}
                   >
                     <textarea
                       id="role-dialogue"
@@ -373,7 +381,7 @@ export function RolesPage() {
                       onClick={() => fileInputRef.current?.click()}
                       icon={<IconDownload className="h-4 w-4" />}
                     >
-                      从文件导入
+                      {t('从文件导入')}
                     </Button>
                     <Button
                       size="sm"
@@ -382,7 +390,7 @@ export function RolesPage() {
                       disabled={!hasModel}
                       icon={<IconSparkle className="h-4 w-4" />}
                     >
-                      {extracting ? '提取中' : '提取信息'}
+                      {extracting ? t('提取中') : t('提取信息')}
                     </Button>
                   </div>
                 </div>
@@ -392,10 +400,10 @@ export function RolesPage() {
 
           {/* 需求 3：四项，全部选填 */}
           <Field
-            label="角色名"
+            label={t('角色名')}
             htmlFor="role-name"
             extra={`${name.length}/24`}
-            hint="选填"
+            hint={t('选填')}
           >
             <input
               id="role-name"
@@ -408,9 +416,9 @@ export function RolesPage() {
           </Field>
 
           <Field
-            label="角色定位"
+            label={t('角色定位')}
             htmlFor="role-positioning"
-            hint="选填。一句话说明「我是谁」，会进入提示词的角色设定段"
+            hint={t('选填。一句话说明「我是谁」，会进入提示词的角色设定段')}
           >
             <input
               id="role-positioning"
@@ -422,9 +430,9 @@ export function RolesPage() {
           </Field>
 
           <Field
-            label="交付物格式"
+            label={t('交付物格式')}
             htmlFor="role-format"
-            hint="选填"
+            hint={t('选填')}
           >
             <input
               id="role-format"
@@ -436,9 +444,9 @@ export function RolesPage() {
           </Field>
 
           <Field
-            label="角色说明"
+            label={t('角色说明')}
             htmlFor="role-description"
-            hint="选填。你对这个角色的说明、要求、理解，保存时会被蒸馏成详细的角色描述"
+            hint={t('选填。你对这个角色的说明、要求、理解，保存时会被蒸馏成详细的角色描述')}
           >
             <textarea
               id="role-description"
@@ -454,16 +462,16 @@ export function RolesPage() {
 
           {!hasModel && (
             <Alert tone="warning">
-              尚未配置模型，保存后无法蒸馏角色信息。
+              {t('尚未配置模型，保存后无法蒸馏角色信息。')}
             </Alert>
           )}
 
           <div className="flex flex-wrap gap-2">
             <Button onClick={handleSave} loading={distilling}>
-              {editing ? '保存并重新蒸馏' : '保存并蒸馏'}
+              {editing ? t('保存并重新蒸馏') : t('保存并蒸馏')}
             </Button>
             <Button variant="secondary" onClick={() => setShowForm(false)}>
-              取消
+              {t('取消')}
             </Button>
           </div>
         </Card>
@@ -473,23 +481,23 @@ export function RolesPage() {
       {visibleRoles.length === 0 ? (
         <EmptyState
           icon={<IconUser className="h-6 w-6" />}
-          title="还没有角色"
-          description="角色决定 AI 用什么口吻、什么格式跟你说话。创建第一个身份开始吧。"
+          title={t('还没有角色')}
+          description={t('角色决定 AI 用什么口吻、什么格式跟你说话。创建第一个身份开始吧。')}
           action={
             !showForm && (
               <Button
                 onClick={openCreate}
                 icon={<IconPlus className="h-4 w-4" />}
               >
-                创建第一个角色
+                {t('创建第一个角色')}
               </Button>
             )
           }
         />
       ) : (
         <Section
-          title={`我的角色（${visibleRoles.length}）`}
-          description="点击「设为当前」后，增强页会套用该角色的偏好与蒸馏文本"
+          title={t('我的角色（{n}）', { n: visibleRoles.length })}
+          description={t('点击「设为当前」后，增强页会套用该角色的偏好与蒸馏文本')}
         >
           <div className="grid gap-3">
             {visibleRoles.map((role) => {
@@ -506,17 +514,17 @@ export function RolesPage() {
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-semibold tracking-tight text-ink">
-                          {role.name || '未命名角色'}
+                          {role.name || t('未命名角色')}
                         </h3>
                         {isCurrent && (
                           <Pill tone="brand" dot>
-                            当前
+                            {t('当前')}
                           </Pill>
                         )}
                         {role.distilled ? (
-                          <Pill tone="success">已蒸馏</Pill>
+                          <Pill tone="success">{t('已蒸馏')}</Pill>
                         ) : (
-                          <Pill tone="neutral">未蒸馏</Pill>
+                          <Pill tone="neutral">{t('未蒸馏')}</Pill>
                         )}
                       </div>
 
@@ -528,13 +536,13 @@ export function RolesPage() {
 
                       {role.deliverableFormat && (
                         <p className="text-xs text-ink-3">
-                          交付物格式：{role.deliverableFormat}
+                          {t('交付物格式：{v}', { v: role.deliverableFormat })}
                         </p>
                       )}
 
                       {role.description && (
                         <p className="text-xs leading-relaxed text-ink-3">
-                          角色说明：{role.description}
+                          {t('角色说明：{v}', { v: role.description })}
                         </p>
                       )}
 
@@ -547,14 +555,14 @@ export function RolesPage() {
                           <div className="mb-2 flex flex-wrap items-center gap-2">
                             <IconSparkle className="h-3.5 w-3.5 text-brand" />
                             <span className="text-xs font-semibold tracking-wide text-brand">
-                              角色核心要领
+                              {t('角色核心要领')}
                             </span>
                             <span className="text-xs text-ink-3">
-                              {role.distilled.length} 字
+                              {t('{n} 字', { n: role.distilled.length })}
                               {role.distilledAt
-                                ? ` · 蒸馏于 ${new Date(
-                                    role.distilledAt,
-                                  ).toLocaleDateString('zh-CN')}`
+                                ? ` · ${t('蒸馏于 {date}', {
+                                    date: formatDate(role.distilledAt, locale),
+                                  })}`
                                 : ''}
                             </span>
                           </div>
@@ -562,12 +570,12 @@ export function RolesPage() {
                             {role.distilled}
                           </p>
                           <p className="mt-2 text-[11px] text-ink-3">
-                            使用该角色做提示词增强时，这段内容会作为补充自动注入
+                            {t('使用该角色做提示词增强时，这段内容会作为补充自动注入')}
                           </p>
                         </div>
                       ) : (
                         <p className="text-xs text-ink-3">
-                          尚未蒸馏。点「蒸馏」让 AI 提炼这个角色的核心要领。
+                          {t('尚未蒸馏。点「蒸馏」让 AI 提炼这个角色的核心要领。')}
                         </p>
                       )}
                     </div>
@@ -580,7 +588,7 @@ export function RolesPage() {
                           onClick={() => setCurrentRoleId(role.id)}
                           icon={<IconEye className="h-4 w-4" />}
                         >
-                          设为当前
+                          {t('设为当前')}
                         </Button>
                       )}
                       <Button
@@ -589,7 +597,7 @@ export function RolesPage() {
                         onClick={() => openEdit(role)}
                         icon={<IconPencil className="h-4 w-4" />}
                       >
-                        编辑
+                        {t('编辑')}
                       </Button>
                       <Button
                         variant="ghost"
@@ -597,7 +605,7 @@ export function RolesPage() {
                         onClick={() => handleDuplicate(role)}
                         icon={<IconCopy className="h-4 w-4" />}
                       >
-                        复制
+                        {t('复制')}
                       </Button>
                       {role.distilled ? (
                         <Button
@@ -607,7 +615,7 @@ export function RolesPage() {
                           loading={distilling}
                           icon={<IconSparkle className="h-4 w-4" />}
                         >
-                          重新蒸馏
+                          {t('重新蒸馏')}
                         </Button>
                       ) : (
                         <Button
@@ -618,7 +626,7 @@ export function RolesPage() {
                           disabled={!hasModel}
                           icon={<IconSparkle className="h-4 w-4" />}
                         >
-                          蒸馏
+                          {t('蒸馏')}
                         </Button>
                       )}
 
@@ -630,14 +638,14 @@ export function RolesPage() {
                             size="sm"
                             onClick={() => handleDelete(role)}
                           >
-                            确认删除
+                            {t('确认删除')}
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => setConfirmDeleteId(null)}
                           >
-                            取消
+                            {t('取消')}
                           </Button>
                         </div>
                       ) : (
@@ -647,7 +655,7 @@ export function RolesPage() {
                           onClick={() => setConfirmDeleteId(role.id)}
                           icon={<IconTrash className="h-4 w-4" />}
                         >
-                          删除
+                          {t('删除')}
                         </Button>
                       )}
                     </div>
@@ -661,8 +669,8 @@ export function RolesPage() {
 
       {/* 偏好与待审：需求 1.1 后不再是独立导航项，并入角色档案 */}
       <Section
-        title="偏好与待审"
-        description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
+        title={t('偏好与待审')}
+        description={t('全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。')}
       >
         <PreferencesPage embedded />
       </Section>

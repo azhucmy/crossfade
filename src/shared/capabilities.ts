@@ -8,6 +8,7 @@
  * 注意：IndexedDB 的可用性由启动时的 openDatabase() 权威判定，
  * 这里不再重复检测，避免与实际结果不一致导致误报。
  */
+import { fixed } from './i18n'
 
 /** 是否运行在 file:// 协议下 */
 export const isFileProtocol =
@@ -39,7 +40,9 @@ export function detectCapabilities(): Capabilities {
 
   if (!webCrypto) {
     issues.push(
-      '当前环境不支持 WebCrypto，API Key 无法加密存储（仍可使用，但刷新页面后需重新填写）',
+      fixed(
+        '当前环境不支持 WebCrypto，API Key 无法加密存储（仍可使用，但刷新页面后需重新填写）',
+      ),
     )
   }
 

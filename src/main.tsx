@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { openDatabase } from './db/migrations'
+import { readInitialLocale, translate } from './shared/i18n'
 
 const root = document.getElementById('root')!
 
@@ -16,7 +17,13 @@ async function bootstrap() {
   const dbResult = await openDatabase()
 
   if (!dbResult.ok) {
-    const reason = String(dbResult.reason).replace(/[<>&"']/g, '')
+    // 启动失败页在 React 之前渲染，这里直接用独立翻译函数
+    const locale = readInitialLocale()
+    const t = (key: string, vars?: Record<string, string | number>) =>
+      translate(locale, key, vars)
+    const rawReason = String(dbResult.reason).replace(/[<>&"']/g, '')
+    // 技术细节同样跟随界面语言：词典里有对应条目时翻译，否则回退原文
+    const reason = translate(locale, rawReason)
     root.innerHTML = `
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#fafaf9">
         <div style="max-width:520px;background:#fff;border:1px solid #e7e5e4;border-radius:14px;padding:32px;box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.05),0 8px 16px -4px rgb(0 0 0 / 0.06)">
@@ -27,19 +34,19 @@ async function bootstrap() {
                 <path d="M12 9v4M12 17h.01"/>
               </svg>
             </div>
-            <h1 style="margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em;color:#1c1917">无法启动：本地数据库不可用</h1>
+            <h1 style="margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em;color:#1c1917">${t('无法启动：本地数据库不可用')}</h1>
           </div>
           <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e">
-            叠影需要用浏览器的本地数据库保存角色与偏好，当前浏览器未能打开它。
+            ${t('叠影需要用浏览器的本地数据库保存角色与偏好，当前浏览器未能打开它。')}
           </p>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#57534e">
-            常见原因：浏览器处于无痕/隐私模式，或浏览器设置里禁用了网站数据。
+            ${t('常见原因：浏览器处于无痕/隐私模式，或浏览器设置里禁用了网站数据。')}
           </p>
           <div style="background:#f5f5f4;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.5;color:#78716c;word-break:break-all;font-family:ui-monospace,Consolas,monospace">
-            技术细节：${reason}
+            ${t('技术细节：{reason}', { reason })}
           </div>
           <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#78716c">
-            建议：用 Chrome 或 Edge 的普通窗口（非无痕模式）打开本文件。
+            ${t('建议：用 Chrome 或 Edge 的普通窗口（非无痕模式）打开本文件。')}
           </p>
         </div>
       </div>

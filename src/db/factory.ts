@@ -12,6 +12,7 @@
  */
 
 import { createId, now } from '../shared/utils'
+import { fixed } from '../shared/i18n'
 import type {
   AuditAction,
   AuditTargetType,
@@ -125,7 +126,7 @@ export function createPreference(input: PreferenceInput): Preference {
 
   // 学习来源必须带证据原文，否则无法追溯（BR-12）
   if (source === 'learned' && !input.evidenceQuote) {
-    throw new Error('source=learned 时 evidenceQuote 必填（BR-12）')
+    throw new Error(fixed('source=learned 时 evidenceQuote 必填（BR-12）'))
   }
 
   const rawStrength = input.strength ?? PREFERENCE_STRENGTH_DEFAULT

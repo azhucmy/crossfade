@@ -11,6 +11,7 @@
 import { db } from '../../db/schema'
 import { createPiiMap } from '../../db/factory'
 import type { PiiCategory } from '../../shared/types'
+import { fixed, translate, zh, type Locale } from '../../shared/i18n'
 
 /** 一条识别结果 */
 export interface PiiHit {
@@ -49,32 +50,32 @@ const STRONG_RULES: Array<{
 }> = [
   {
     category: 'phone',
-    label: '手机号',
+    label: zh('手机号'),
     pattern: /1[3-9]\d{9}/g,
   },
   {
     category: 'email',
-    label: '邮箱',
+    label: zh('邮箱'),
     pattern: /[\w.+-]+@[\w-]+\.[\w.]+/g,
   },
   {
     category: 'idcard',
-    label: '身份证',
+    label: zh('身份证'),
     pattern: /\d{17}[\dXx]|\d{15}/g,
   },
   {
     category: 'address',
-    label: '银行卡',
+    label: zh('银行卡'),
     pattern: /\d{16,19}/g,
   },
   {
     category: 'other',
-    label: 'API Key',
+    label: zh('API Key'),
     pattern: /sk-[A-Za-z0-9]{20,}/g,
   },
   {
     category: 'other',
-    label: '长令牌',
+    label: zh('长令牌'),
     pattern: /[A-Za-z0-9_-]{40,}/g,
   },
 ]
@@ -91,15 +92,15 @@ const HEURISTIC_RULES: Array<{
 }> = [
   {
     category: 'company',
-    label: '公司名',
+    label: zh('公司名'),
     pattern: /[\u4e00-\u9fa5A-Za-z0-9]{2,20}(?:有限公司|集团|科技|股份|有限合伙)/g,
-    reason: '含企业后缀，疑似公司名',
+    reason: zh('含企业后缀，疑似公司名'),
   },
   {
     category: 'name',
-    label: '人名',
+    label: zh('人名'),
     pattern: /(?:我叫|我是|姓名[：:]|联系人[：:]|先生|女士|老师[：:])\s*([\u4e00-\u9fa5]{2,4})/g,
-    reason: '上下文触发词后紧跟中文名',
+    reason: zh('上下文触发词后紧跟中文名'),
   },
 ]
 
@@ -122,13 +123,21 @@ export async function hashValue(value: string): Promise<string> {
 
 /** 类别对应的占位符标签 */
 const CATEGORY_LABEL: Record<PiiCategory, string> = {
-  name: '姓名',
-  phone: '手机',
-  email: '邮箱',
-  idcard: '证件',
-  address: '地址',
-  company: '公司',
-  other: '密钥',
+  name: fixed('姓名'),
+  phone: fixed('手机'),
+  email: fixed('邮箱'),
+  idcard: fixed('证件'),
+  address: fixed('地址'),
+  company: fixed('公司'),
+  other: fixed('密钥'),
+}
+
+/** 取某类敏感信息的展示名（随界面语言变化） */
+export function categoryLabel(
+  category: PiiCategory,
+  locale: Locale = 'zh-CN',
+): string {
+  return translate(locale, CATEGORY_LABEL[category])
 }
 
 /** 每次会话内的还原映射（内存持有，绝不落库） */
@@ -149,6 +158,8 @@ export async function redact(
   text: string,
   enabled: boolean,
   sessionMap: SessionMap,
+  /** 界面语言：决定脱敏占位符里的类别名 */
+  locale: Locale = 'zh-CN',
 ): Promise<RedactionResult> {
   if (!enabled) {
     return { text, hits: [], suspected: [] }
@@ -180,7 +191,7 @@ export async function redact(
         original: match[0],
         category: rule.category,
         stage: 'strong',
-        reason: `匹配${rule.label}格式`,
+        reason: zh(`匹配${rule.label}格式`),
       })
     }
   }
@@ -222,7 +233,7 @@ export async function redact(
     const nextIndex = (counters.get(cand.category) ?? 0) + 1
     counters.set(cand.category, nextIndex)
 
-    const label = CATEGORY_LABEL[cand.category]
+    const label = categoryLabel(cand.category, locale)
     const placeholder = `[${label}${nextIndex}]`
 
     result += text.slice(lastIndex, cand.start) + placeholder
@@ -293,14 +304,25 @@ export function scanLeak(text: string, sessionMap: SessionMap): string[] {
 }
 
 /** 取本次会话的脱敏统计，供界面展示 */
-export function summarizeHits(hits: PiiHit[]): string | null {
+export function summarizeHits(
+  hits: PiiHit[],
+  locale: Locale = 'zh-CN',
+): string | null {
   if (hits.length === 0) return null
   const byCategory = new Map<string, number>()
   for (const hit of hits) {
     byCategory.set(hit.category, (byCategory.get(hit.category) ?? 0) + 1)
   }
+  const separator = locale === 'zh-CN' ? '、' : ', '
   const parts = Array.from(byCategory.entries()).map(
-    ([cat, count]) => `${CATEGORY_LABEL[cat as PiiCategory]} ${count} 处`,
+    ([cat, count]) =>
+      translate(locale, '{label} {n} 处', {
+        label: categoryLabel(cat as PiiCategory, locale),
+        n: count,
+      }),
   )
-  return `已脱敏 ${hits.length} 处：${parts.join('、')}`
+  return translate(locale, '已脱敏 {n} 处：{parts}', {
+    n: hits.length,
+    parts: parts.join(separator),
+  })
 }

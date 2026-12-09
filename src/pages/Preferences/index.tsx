@@ -26,6 +26,7 @@ import {
 import { redact, type SessionMap } from '../../modules/privacy'
 import type { Candidate, Preference } from '../../shared/types'
 import { SummaryImport } from '../../shared/SummaryImport'
+import { fixed, useI18n } from '../../shared/i18n'
 import { parsePreferenceSummary } from '../../modules/import/summary'
 import {
   Alert,
@@ -49,16 +50,30 @@ import {
   IconSparkle,
 } from '../../shared/icons'
 
-/** 状态 → 展示文案与色调 */
-const STATUS_META: Record<
-  Preference['status'],
-  { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'brand' }
-> = {
-  pending: { label: '待确认', tone: 'warning' },
-  active: { label: '生效中', tone: 'success' },
-  dormant: { label: '休眠', tone: 'neutral' },
-  conflicted: { label: '冲突', tone: 'danger' },
-  archived: { label: '已归档', tone: 'neutral' },
+type StatusMeta = {
+  label: string
+  tone: 'success' | 'warning' | 'danger' | 'neutral' | 'brand'
+}
+
+/**
+ * 状态 → 色调。展示文案随语言变化，因此在组件内用 t() 拼装，
+ * 这里只保留与语言无关的色调映射。
+ */
+const STATUS_TONE: Record<Preference['status'], StatusMeta['tone']> = {
+  pending: 'warning',
+  active: 'success',
+  dormant: 'neutral',
+  conflicted: 'danger',
+  archived: 'neutral',
+}
+
+/** 状态 → 展示文案（简体中文原文，作为 i18n 键） */
+const STATUS_LABEL: Record<Preference['status'], string> = {
+  pending: fixed('待确认'),
+  active: fixed('生效中'),
+  dormant: fixed('休眠'),
+  conflicted: fixed('冲突'),
+  archived: fixed('已归档'),
 }
 
 interface Props {
@@ -68,6 +83,7 @@ interface Props {
 
 export function PreferencesPage({ embedded = false }: Props = {}) {
   const { roles, currentRole, providerConfig, hasModel } = useApp()
+  const { t } = useI18n()
 
   const [scope, setScope] = useState<'global' | 'role'>('global')
   const [selectedRoleId, setSelectedRoleId] = useState<string>('')
@@ -107,11 +123,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
 
   const handleAdd = async () => {
     if (!newContent.trim()) {
-      setError('请填写偏好内容')
+      setError(t('请填写偏好内容'))
       return
     }
     if (scope === 'role' && !selectedRoleId) {
-      setError('请先选择归属角色')
+      setError(t('请先选择归属角色'))
       return
     }
 
@@ -126,7 +142,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
     setNewContent('')
     setNewStrength(0.6)
     setError(null)
-    setToast('偏好已添加')
+    setToast(t('偏好已添加'))
     await reload()
   }
 
@@ -134,7 +150,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
     if (!editingContent.trim()) return
     await rewritePreference(id, editingContent.trim())
     setEditingId(null)
-    setToast('已改写，旧版本保留可回溯')
+    setToast(t('已改写，旧版本保留可回溯'))
     await reload()
   }
 
@@ -146,11 +162,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
    */
   const handleExtract = async (dialogueText: string) => {
     if (!dialogueText.trim()) {
-      setError('请先粘贴对话内容')
+      setError(t('请先粘贴对话内容'))
       return
     }
     if (!hasModel) {
-      setError('尚未配置模型，去设置')
+      setError(t('尚未配置模型，去设置'))
       return
     }
 
@@ -169,13 +185,15 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
       )
 
       if (!outcome.ok) {
-        setError(outcome.errorMessage ?? '抽取失败')
+        setError(t(outcome.errorMessage ?? fixed('抽取失败')))
       } else {
-        setToast(`抽取到 ${outcome.candidates.length} 条候选偏好`)
+        setToast(
+          t('抽取到 {n} 条候选偏好', { n: outcome.candidates.length }),
+        )
       }
       await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '抽取失败')
+      setError(t(e instanceof Error ? e.message : fixed('抽取失败')))
     } finally {
       setExtracting(false)
     }
@@ -192,7 +210,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
 
     const parsed = parsePreferenceSummary(raw)
     if (!parsed.ok) {
-      setError(parsed.message)
+      setError(t(parsed.message))
       return
     }
 
@@ -203,9 +221,9 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
     )
 
     if (added.length === 0) {
-      setToast('总结里的偏好都已存在，未新增候选')
+      setToast(t('总结里的偏好都已存在，未新增候选'))
     } else {
-      setToast(`已导入 ${added.length} 条候选，请确认后采纳`)
+      setToast(t('已导入 {n} 条候选，请确认后采纳', { n: added.length }))
     }
     await reload()
   }
@@ -216,7 +234,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
       scope,
       scope === 'role' ? selectedRoleId || null : null,
     )
-    setToast('已采纳并写入偏好库')
+    setToast(t('已采纳并写入偏好库'))
     await reload()
   }
 
@@ -227,8 +245,8 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
     <Wrapper>
       {!embedded && (
         <PageHeader
-          title="偏好与待审"
-          description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
+          title={t('偏好与待审')}
+          description={t('全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。')}
         />
       )}
 
@@ -236,7 +254,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
       <div className="flex flex-wrap items-center gap-3">
         <div
           role="tablist"
-          aria-label="偏好作用域"
+          aria-label={t('偏好作用域')}
           className="inline-flex rounded-xl border border-line bg-surface p-1"
         >
           {(['global', 'role'] as const).map((key) => {
@@ -254,7 +272,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                     : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                {key === 'global' ? '全局偏好' : '角色偏好'}
+                {key === 'global' ? t('全局偏好') : t('角色偏好')}
               </button>
             )
           })}
@@ -265,10 +283,10 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
             <select
               value={selectedRoleId}
               onChange={(e) => setSelectedRoleId(e.target.value)}
-              aria-label="选择角色"
+              aria-label={t('选择角色')}
               className="input appearance-none py-2 pr-9"
             >
-              <option value="">选择角色…</option>
+              <option value="">{t('选择角色…')}</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -283,10 +301,10 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
       {/* 新增偏好 */}
       <Card className="space-y-5">
         <Field
-          label="手动添加偏好"
+          label={t('手动添加偏好')}
           htmlFor="new-pref"
           extra={`${newContent.length}/120`}
-          hint="写一条你希望 AI 始终遵守的沟通要求"
+          hint={t('写一条你希望 AI 始终遵守的沟通要求')}
         >
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -302,16 +320,16 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
               icon={<IconPlus className="h-4 w-4" />}
               className="shrink-0"
             >
-              添加
+              {t('添加')}
             </Button>
           </div>
         </Field>
 
         <Field
-          label="强度"
+          label={t('强度')}
           htmlFor="pref-strength"
           extra={newStrength.toFixed(2)}
-          hint="强度影响注入优先级，低于 0.3 建议归档"
+          hint={t('强度影响注入优先级，低于 0.3 建议归档')}
         >
           <input
             id="pref-strength"
@@ -330,23 +348,26 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
 
       {/* 偏好列表 */}
       <Section
-        title={`${scope === 'global' ? '全局偏好' : '角色偏好'}（${prefs.length}）`}
-        description="改写会生成新版本并保留旧版，随时可回溯"
+        title={
+          scope === 'global'
+            ? t('全局偏好（{n}）', { n: prefs.length })
+            : t('角色偏好（{n}）', { n: prefs.length })
+        }
+        description={t('改写会生成新版本并保留旧版，随时可回溯')}
       >
         {prefs.length === 0 ? (
           <EmptyState
             icon={<IconSliders className="h-6 w-6" />}
-            title="还没有偏好"
+            title={t('还没有偏好')}
             description={
               scope === 'global'
-                ? '全局偏好对所有角色生效。添加第一条，让 AI 记住你的沟通习惯。'
-                : '这个角色还没有专属偏好。角色偏好会覆盖同名的全局偏好。'
+                ? t('全局偏好对所有角色生效。添加第一条，让 AI 记住你的沟通习惯。')
+                : t('这个角色还没有专属偏好。角色偏好会覆盖同名的全局偏好。')
             }
           />
         ) : (
           <div className="space-y-2.5">
             {prefs.map((pref) => {
-              const meta = STATUS_META[pref.status]
               const archived = pref.status === 'archived'
               return (
                 <article
@@ -362,19 +383,19 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                         value={editingContent}
                         onChange={(e) => setEditingContent(e.target.value)}
                         maxLength={120}
-                        aria-label="改写偏好内容"
+                        aria-label={t('改写偏好内容')}
                         className="input flex-1"
                       />
                       <div className="flex shrink-0 gap-2">
                         <Button size="sm" onClick={() => handleRewrite(pref.id)}>
-                          保存
+                          {t('保存')}
                         </Button>
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={() => setEditingId(null)}
                         >
-                          取消
+                          {t('取消')}
                         </Button>
                       </div>
                     </div>
@@ -386,22 +407,24 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                         </p>
                         <div className="mt-2.5 flex flex-wrap items-center gap-2">
                           <Pill tone={pref.source === 'manual' ? 'neutral' : 'brand'}>
-                            {pref.source === 'manual' ? '手动' : '学习'}
+                            {pref.source === 'manual' ? t('手动') : t('学习')}
                           </Pill>
-                          <Pill tone={meta.tone}>{meta.label}</Pill>
+                          <Pill tone={STATUS_TONE[pref.status]}>
+                            {t(STATUS_LABEL[pref.status])}
+                          </Pill>
                           <span className="text-xs text-ink-3">
-                            强度 {pref.strength.toFixed(2)}
+                            {t('强度 {v}', { v: pref.strength.toFixed(2) })}
                           </span>
                           <span className="text-xs text-ink-3">
-                            命中 {pref.hitCount} 次
+                            {t('命中 {n} 次', { n: pref.hitCount })}
                           </span>
                           {pref.versionOf && (
-                            <Pill tone="neutral">改写自旧版本</Pill>
+                            <Pill tone="neutral">{t('改写自旧版本')}</Pill>
                           )}
                         </div>
                         {pref.evidenceQuote && (
                           <p className="mt-2 text-xs text-ink-3">
-                            依据：「{pref.evidenceQuote}」
+                            {t('依据：「{v}」', { v: pref.evidenceQuote })}
                           </p>
                         )}
                       </div>
@@ -416,7 +439,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                           }}
                           icon={<IconPencil className="h-4 w-4" />}
                         >
-                          改写
+                          {t('改写')}
                         </Button>
                         <Button
                           variant="ghost"
@@ -429,9 +452,9 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                             await reload()
                           }}
                           icon={<IconArrowUp className="h-4 w-4" />}
-                          title="强度 +0.05"
+                          title={t('强度 +0.05')}
                         >
-                          增强
+                          {t('增强')}
                         </Button>
                         {pref.status === 'active' ? (
                           <Button
@@ -439,11 +462,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                             size="sm"
                             onClick={async () => {
                               await setPreferenceStatus(pref.id, 'dormant')
-                              setToast('已停用')
+                              setToast(t('已停用'))
                               await reload()
                             }}
                           >
-                            停用
+                            {t('停用')}
                           </Button>
                         ) : (
                           <Button
@@ -451,11 +474,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                             size="sm"
                             onClick={async () => {
                               await setPreferenceStatus(pref.id, 'active')
-                              setToast('已恢复')
+                              setToast(t('已恢复'))
                               await reload()
                             }}
                           >
-                            恢复
+                            {t('恢复')}
                           </Button>
                         )}
                         <Button
@@ -463,11 +486,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                           size="sm"
                           onClick={async () => {
                             await deletePreference(pref.id)
-                            setToast('已归档')
+                            setToast(t('已归档'))
                             await reload()
                           }}
                         >
-                          归档
+                          {t('归档')}
                         </Button>
                       </div>
                     </div>
@@ -481,14 +504,14 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
 
       {/* 从对话中学习 */}
       <Section
-        title="从对话中学习"
-        description="让原 AI 总结对话后导入，或粘贴对话原文由叠影提取。候选必须由你确认后才会写入偏好库。"
+        title={t('从对话中学习')}
+        description={t('让原 AI 总结对话后导入，或粘贴对话原文由叠影提取。候选必须由你确认后才会写入偏好库。')}
       >
         <div className="space-y-3">
           {/* 主推：总结产物导入，不依赖模型配置 */}
           <SummaryImport
             purpose="preference"
-            actionLabel="导入到待审队列"
+            actionLabel={t('导入到待审队列')}
             error={error}
             onSubmit={(raw) => void handleSummaryImport(raw)}
           />
@@ -496,13 +519,13 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
           {/* 备选：粘贴对话原文，调用模型提取 */}
           <details className="rounded-xl border border-line bg-surface">
             <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:text-ink">
-              或者：粘贴对话原文，让叠影自己提取
+              {t('或者：粘贴对话原文，让叠影自己提取')}
             </summary>
             <div className="space-y-3 border-t border-line p-4">
               <Field
-                label="对话内容"
+                label={t('对话内容')}
                 htmlFor="dialogue"
-                hint="把和 AI 的对话整段粘贴到这里，叠影会调用模型找出你反复表达的沟通要求"
+                hint={t('把和 AI 的对话整段粘贴到这里，叠影会调用模型找出你反复表达的沟通要求')}
               >
                 <textarea
                   id="dialogue"
@@ -519,7 +542,7 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                   disabled={!hasModel}
                   icon={<IconSparkle className="h-4 w-4" />}
                 >
-                  {extracting ? '抽取中' : '抽取候选偏好'}
+                  {extracting ? t('抽取中') : t('抽取候选偏好')}
                 </Button>
               </div>
             </div>
@@ -529,8 +552,8 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
 
       {/* 待审队列 */}
       <Section
-        title={`待审队列（${candidates.length}）`}
-        description="这些是从对话里识别出的候选，确认后才会成为正式偏好"
+        title={t('待审队列（{n}）', { n: candidates.length })}
+        description={t('这些是从对话里识别出的候选，确认后才会成为正式偏好')}
         action={
           candidates.length === 0 ? (
             <Button
@@ -538,11 +561,11 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
               size="sm"
               onClick={async () => {
                 await clearResolvedCandidates()
-                setToast('已清空历史候选')
+                setToast(t('已清空历史候选'))
                 await reload()
               }}
             >
-              清空历史
+              {t('清空历史')}
             </Button>
           ) : undefined
         }
@@ -550,8 +573,8 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
         {candidates.length === 0 ? (
           <EmptyState
             icon={<IconInbox className="h-6 w-6" />}
-            title="暂无待审候选"
-            description="粘贴一段对话并抽取后，识别出的候选偏好会出现在这里等待你确认。"
+            title={t('暂无待审候选')}
+            description={t('粘贴一段对话并抽取后，识别出的候选偏好会出现在这里等待你确认。')}
           />
         ) : (
           <div className="space-y-3">
@@ -562,38 +585,42 @@ export function PreferencesPage({ embedded = false }: Props = {}) {
                 </p>
                 <dl className="space-y-1.5 text-xs text-ink-3">
                   <div>
-                    <dt className="inline font-medium text-ink-2">依据：</dt>
+                    <dt className="inline font-medium text-ink-2">{t('依据')}</dt>
                     <dd className="inline">「{candidate.evidenceQuote}」</dd>
                   </div>
                   {candidate.evidenceContext && (
                     <div>
-                      <dt className="inline font-medium text-ink-2">上下文：</dt>
+                      <dt className="inline font-medium text-ink-2">{t('上下文')}</dt>
                       <dd className="inline">{candidate.evidenceContext}</dd>
                     </div>
                   )}
                 </dl>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Pill tone="neutral">出现 {candidate.occurrences} 次</Pill>
+                  <Pill tone="neutral">
+                    {t('出现 {n} 次', { n: candidate.occurrences })}
+                  </Pill>
                   <Pill
                     tone={candidate.suggestedScope === 'global' ? 'neutral' : 'brand'}
                   >
-                    建议{candidate.suggestedScope === 'global' ? '全局' : '角色'}
+                    {candidate.suggestedScope === 'global'
+                      ? t('建议全局')
+                      : t('建议角色')}
                   </Pill>
                 </div>
                 <div className="flex gap-2 pt-1">
                   <Button size="sm" onClick={() => handleAccept(candidate)}>
-                    采纳
+                    {t('采纳')}
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={async () => {
                       await ignoreCandidate(candidate.id)
-                      setToast('已忽略')
+                      setToast(t('已忽略'))
                       await reload()
                     }}
                   >
-                    忽略
+                    {t('忽略')}
                   </Button>
                 </div>
               </article>

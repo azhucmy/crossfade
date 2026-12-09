@@ -114,7 +114,7 @@ export function SettingsPage() {
     const preset = PROVIDER_PRESETS[index]
     setBaseUrl(preset.baseUrl)
     setModelId(preset.modelId)
-    setModelName(preset.modelName)
+    setModelName(t(preset.modelName))
     setSupportsJsonMode(preset.supportsJsonMode)
   }
 
@@ -129,14 +129,14 @@ export function SettingsPage() {
 
   const handleSave = async () => {
     if (!baseUrl.trim() || !modelId.trim()) {
-      setError('请填写接口地址与模型标识')
+      setError(t('请填写接口地址与模型标识'))
       return
     }
     await saveProviderConfig(buildConfig())
     setApiKey('')
     setError(null)
     await refreshProvider()
-    setToast('配置已保存（密钥已加密存储）')
+    setToast(t('配置已保存（密钥已加密存储）'))
   }
 
   const handleTest = async () => {
@@ -148,18 +148,18 @@ export function SettingsPage() {
       const saved = await loadProviderConfig()
       if (saved) config.apiKey = saved.apiKey
     }
-    const result = await testConnection(config)
+    const result = await testConnection(config, locale)
     setTestResult(result)
     setTesting(false)
   }
 
   const handleAddTerm = async () => {
     if (!termRoleId) {
-      setError('请先选择归属角色')
+      setError(t('请先选择归属角色'))
       return
     }
     if (!zh.trim() || !en.trim()) {
-      setError('请填写中文术语与固定译法')
+      setError(t('请填写中文术语与固定译法'))
       return
     }
 
@@ -170,7 +170,7 @@ export function SettingsPage() {
         note: note.trim() || null,
       })
       setEditingTermId(null)
-      setToast('术语已更新')
+      setToast(t('术语已更新'))
     } else {
       await addTerm({
         roleId: termRoleId,
@@ -178,7 +178,7 @@ export function SettingsPage() {
         en: en.trim(),
         note: note.trim() || null,
       })
-      setToast('术语已添加')
+      setToast(t('术语已添加'))
     }
 
     setZh('')
@@ -198,7 +198,7 @@ export function SettingsPage() {
 
     const payload = {
       exportedAt: new Date().toISOString(),
-      note: '本文件不包含脱敏映射表与 API 密钥',
+      note: t('本文件不包含脱敏映射表与 API 密钥'),
       roles: roleRows,
       preferences: prefs,
       terminologies: termRows,
@@ -207,11 +207,12 @@ export function SettingsPage() {
 
     const r = downloadText(
       JSON.stringify(payload, null, 2),
-      makeFilename('叠影数据备份', 'json'),
+      makeFilename(t('叠影数据备份'), 'json'),
       'application/json;charset=utf-8',
+      locale,
     )
-    if (r.ok) setToast('数据已导出')
-    else setError(r.message)
+    if (r.ok) setToast(t('数据已导出'))
+    else setError(t(r.message))
   }
 
   const handleClearAll = async () => {
@@ -228,25 +229,25 @@ export function SettingsPage() {
     await clearProviderConfig()
     await refreshProvider()
     setConfirmClear(false)
-    setToast('全部本地数据已清空')
+    setToast(t('全部本地数据已清空'))
   }
 
   return (
     <PageContainer>
       <PageHeader
-        title={t('settings.title')}
-        description={t('settings.desc')}
+        title={t('设置')}
+        description={t('模型配置与数据')}
       />
 
       {/* 需求 2：界面语言 */}
       <Section
-        title={t('settings.language')}
-        description={t('settings.languageHint')}
+        title={t('界面语言')}
+        description={t('切换后，界面文案、导出内容与模型提示词都会同步更新')}
       >
         <Card>
           <div
             role="radiogroup"
-            aria-label={t('settings.language')}
+            aria-label={t('界面语言')}
             className="flex flex-wrap gap-2"
           >
             {LOCALE_OPTIONS.map((opt) => {
@@ -264,7 +265,7 @@ export function SettingsPage() {
                       : 'border border-line bg-surface text-ink-2 hover:bg-elevated hover:text-ink'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </button>
               )
             })}
@@ -274,11 +275,15 @@ export function SettingsPage() {
 
       {/* 模型配置 */}
       <Section
-        title="模型配置"
-        description="密钥用 WebCrypto 加密后存在浏览器本地，不会发送到任何第三方服务器。"
+        title={t('模型配置')}
+        description={t('密钥用 WebCrypto 加密后存在浏览器本地，不会发送到任何第三方服务器。')}
       >
         <Card className="space-y-5">
-          <Field label="服务商" htmlFor="provider" hint={PROVIDER_PRESETS[presetIndex].hint}>
+          <Field
+            label={t('服务商')}
+            htmlFor="provider"
+            hint={t(PROVIDER_PRESETS[presetIndex].hint)}
+          >
             <div className="relative">
               <select
                 id="provider"
@@ -288,7 +293,7 @@ export function SettingsPage() {
               >
                 {PROVIDER_PRESETS.map((p, i) => (
                   <option key={p.providerName} value={i}>
-                    {p.providerName}
+                    {t(p.providerName)}
                   </option>
                 ))}
               </select>
@@ -297,10 +302,10 @@ export function SettingsPage() {
           </Field>
 
           <Field
-            label="接口地址"
+            label={t('接口地址')}
             htmlFor="base-url"
             required
-            hint="任何兼容 OpenAI 协议的服务地址"
+            hint={t('任何兼容 OpenAI 协议的服务地址')}
           >
             <div className="relative">
               <IconLink className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
@@ -315,7 +320,7 @@ export function SettingsPage() {
           </Field>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="模型标识" htmlFor="model-id" required>
+            <Field label={t('模型标识')} htmlFor="model-id" required>
               <input
                 id="model-id"
                 type="text"
@@ -325,7 +330,7 @@ export function SettingsPage() {
               />
             </Field>
 
-            <Field label="展示名" htmlFor="model-name" hint="选填">
+            <Field label={t('展示名')} htmlFor="model-name" hint={t('选填')}>
               <input
                 id="model-name"
                 type="text"
@@ -342,11 +347,11 @@ export function SettingsPage() {
             extra={
               providerView?.hasKey ? (
                 <span className="text-emerald-600 dark:text-emerald-400">
-                  已保存 · 留空表示不修改
+                  {t('已保存 · 留空表示不修改')}
                 </span>
               ) : undefined
             }
-            hint="加密后存储，界面上无法读回明文"
+            hint={t('加密后存储，界面上无法读回明文')}
           >
             <div className="relative">
               <IconKey className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
@@ -369,10 +374,10 @@ export function SettingsPage() {
             />
             <span className="min-w-0">
               <span className="text-sm font-medium text-ink">
-                该服务商支持 JSON 输出模式
+                {t('该服务商支持 JSON 输出模式')}
               </span>
               <span className="mt-0.5 block text-xs text-ink-3">
-                不支持时会自动改用提示约束 + 校验
+                {t('不支持时会自动改用提示约束 + 校验')}
               </span>
             </span>
           </label>
@@ -381,19 +386,19 @@ export function SettingsPage() {
 
           {testResult && (
             <Alert tone={testResult.ok ? 'success' : 'danger'}>
-              {testResult.message}
+              {t(testResult.message)}
             </Alert>
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleSave}>保存配置</Button>
+            <Button onClick={handleSave}>{t('保存配置')}</Button>
             <Button
               variant="secondary"
               onClick={handleTest}
               loading={testing}
               icon={<IconRefresh className="h-4 w-4" />}
             >
-              {testing ? '测试中' : '测试连接'}
+              {testing ? t('测试中') : t('测试连接')}
             </Button>
           </div>
         </Card>
@@ -401,11 +406,11 @@ export function SettingsPage() {
 
       {/* 术语表 */}
       <Section
-        title="术语表"
-        description="为角色锁定中英译法。输出英文或中英对照时会注入，并自动校验一致性。"
+        title={t('术语表')}
+        description={t('为角色锁定中英译法。输出英文或中英对照时会注入，并自动校验一致性。')}
       >
         <Card className="space-y-5">
-          <Field label="归属角色" htmlFor="term-role">
+          <Field label={t('归属角色')} htmlFor="term-role">
             <div className="relative">
               <select
                 id="term-role"
@@ -413,7 +418,7 @@ export function SettingsPage() {
                 onChange={(e) => setTermRoleId(e.target.value)}
                 className="input appearance-none pr-9"
               >
-                <option value="">选择角色…</option>
+                <option value="">{t('选择角色…')}</option>
                 {roles.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -425,7 +430,7 @@ export function SettingsPage() {
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="中文术语" htmlFor="term-zh">
+            <Field label={t('中文术语')} htmlFor="term-zh">
               <input
                 id="term-zh"
                 type="text"
@@ -434,7 +439,7 @@ export function SettingsPage() {
                 className="input"
               />
             </Field>
-            <Field label="固定译法" htmlFor="term-en">
+            <Field label={t('固定译法')} htmlFor="term-en">
               <input
                 id="term-en"
                 type="text"
@@ -443,7 +448,7 @@ export function SettingsPage() {
                 className="input"
               />
             </Field>
-            <Field label="备注" htmlFor="term-note" hint="选填">
+            <Field label={t('备注')} htmlFor="term-note" hint={t('选填')}>
               <input
                 id="term-note"
                 type="text"
@@ -459,15 +464,15 @@ export function SettingsPage() {
               onClick={handleAddTerm}
               icon={<IconPlus className="h-4 w-4" />}
             >
-              {editingTermId ? '更新术语' : '添加术语'}
+              {editingTermId ? t('更新术语') : t('添加术语')}
             </Button>
           </div>
 
           {terms.length === 0 ? (
             <EmptyState
               icon={<IconBook className="h-6 w-6" />}
-              title="该角色还没有术语"
-              description="添加术语后，生成英文或中英对照内容时会自动锁定译法并校验一致性。"
+              title={t('该角色还没有术语')}
+              description={t('添加术语后，生成英文或中英对照内容时会自动锁定译法并校验一致性。')}
             />
           ) : (
             <div className="space-y-2">
@@ -496,19 +501,19 @@ export function SettingsPage() {
                       }}
                       icon={<IconPencil className="h-4 w-4" />}
                     >
-                      编辑
+                      {t('编辑')}
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={async () => {
                         await deleteTerm(term.id)
-                        setToast('术语已删除')
+                        setToast(t('术语已删除'))
                         await reloadTerms()
                       }}
                       icon={<IconTrash className="h-4 w-4" />}
                     >
-                      删除
+                      {t('删除')}
                     </Button>
                   </div>
                 </div>
@@ -520,17 +525,18 @@ export function SettingsPage() {
 
       {/* 数据管理 */}
       <Section
-        title="数据管理"
-        description="所有数据存在浏览器本地数据库里。导出的文件不含脱敏映射表与 API 密钥。"
+        title={t('数据管理')}
+        description={t('所有数据存在浏览器本地数据库里。导出的文件不含脱敏映射表与 API 密钥。')}
       >
         <Card className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl bg-elevated/60 p-4">
             <IconShield className="mt-0.5 h-5 w-5 text-ink-3" />
             <div className="min-w-0 space-y-1 text-sm">
-              <div className="font-medium text-ink">数据从不出本机</div>
+              <div className="font-medium text-ink">{t('数据从不出本机')}</div>
               <p className="text-xs leading-relaxed text-ink-3">
-                角色、偏好、术语、交接单全部存在浏览器本地。没有后端服务器，
-                没有任何数据会被上传。
+                {t(
+                  '角色、偏好、术语、交接单全部存在浏览器本地。没有后端服务器，没有任何数据会被上传。',
+                )}
               </p>
             </div>
           </div>
@@ -541,7 +547,7 @@ export function SettingsPage() {
               onClick={handleExportAll}
               icon={<IconDownload className="h-4 w-4" />}
             >
-              导出全部数据
+              {t('导出全部数据')}
             </Button>
 
             {!confirmClear ? (
@@ -550,20 +556,20 @@ export function SettingsPage() {
                 onClick={() => setConfirmClear(true)}
                 icon={<IconTrash className="h-4 w-4" />}
               >
-                一键清空
+                {t('一键清空')}
               </Button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <Pill tone="danger">确定清空？不可恢复</Pill>
+                <Pill tone="danger">{t('确定清空？不可恢复')}</Pill>
                 <Button variant="danger" size="sm" onClick={handleClearAll}>
-                  确认清空
+                  {t('确认清空')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setConfirmClear(false)}
                 >
-                  取消
+                  {t('取消')}
                 </Button>
               </div>
             )}

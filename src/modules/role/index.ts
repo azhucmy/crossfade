@@ -17,6 +17,7 @@ import type {
   Role,
 } from '../../shared/types'
 import type { PreferenceInput, RoleInput } from '../../db/factory'
+import { fixed, translate, type Locale } from '../../shared/i18n'
 
 // ---------------------------------------------------------------------------
 // 角色 CRUD
@@ -61,7 +62,7 @@ export async function updateRole(
   patch: Partial<Omit<Role, 'id' | 'createdAt' | 'isBuiltin'>>,
 ): Promise<void> {
   const before = await db.roles.get(id)
-  if (!before) throw new Error('角色不存在')
+  if (!before) throw new Error(fixed('角色不存在'))
 
   const after: Role = {
     ...before,
@@ -142,12 +143,16 @@ export async function restoreRole(id: string): Promise<void> {
 }
 
 /** 复制一个角色（含其偏好与术语） */
-export async function duplicateRole(id: string): Promise<Role> {
+export async function duplicateRole(
+  id: string,
+  /** 界面语言：决定副本名的后缀措辞 */
+  locale: Locale = 'zh-CN',
+): Promise<Role> {
   const source = await db.roles.get(id)
-  if (!source) throw new Error('角色不存在')
+  if (!source) throw new Error(fixed('角色不存在'))
 
   const copy = await addRole({
-    name: `${source.name} 副本`.slice(0, 24),
+    name: translate(locale, '{name} 副本', { name: source.name }).slice(0, 24),
     positioning: source.positioning,
     tone: source.tone,
     knowledgeScope: source.knowledgeScope,
@@ -218,7 +223,7 @@ export async function rewritePreference(
   content: string,
 ): Promise<Preference> {
   const old = await db.preferences.get(id)
-  if (!old) throw new Error('偏好不存在')
+  if (!old) throw new Error(fixed('偏好不存在'))
 
   const next = createPreference({
     content,
@@ -383,6 +388,8 @@ export interface ScopeResolution {
  */
 export async function resolveScope(
   roleId: string | null,
+  /** 界面语言：决定「覆盖说明」等面向用户的文案 */
+  locale: Locale = 'zh-CN',
 ): Promise<ScopeResolution> {
   const globals = await db.preferences
     .where('[scope+status]')
@@ -425,7 +432,7 @@ export async function resolveScope(
       effective.push({
         preference: roleVersion,
         overridesId: global.id,
-        overrideNote: '已覆盖同名全局偏好',
+        overrideNote: translate(locale, fixed('已覆盖同名全局偏好')),
       })
     } else {
       effective.push({

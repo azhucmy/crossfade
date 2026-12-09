@@ -10,6 +10,7 @@
  */
 
 import type { Preference } from '../../shared/types'
+import { fixed, translate, zh, type Locale } from '../../shared/i18n'
 import type { EffectivePreference } from '../role'
 
 // ---------------------------------------------------------------------------
@@ -74,24 +75,24 @@ const CONFLICT_RULES: Array<{
   label: string
 }> = [
   {
-    requestMarkers: ['简短', '精简', '越短越好', '一句话', '别太长', '不要太长', '简洁'],
-    preferenceMarkers: ['详细', '展开', '越详细越好', '充分说明', '详尽'],
-    label: '本次要求简短',
+    requestMarkers: zh(['简短', '精简', '越短越好', '一句话', '别太长', '不要太长', '简洁']),
+    preferenceMarkers: zh(['详细', '展开', '越详细越好', '充分说明', '详尽']),
+    label: fixed('本次要求简短'),
   },
   {
-    requestMarkers: ['详细', '展开讲', '越详细越好', '充分说明', '详尽'],
-    preferenceMarkers: ['简短', '精简', '一句话', '别太长', '简洁'],
-    label: '本次要求详细',
+    requestMarkers: zh(['详细', '展开讲', '越详细越好', '充分说明', '详尽']),
+    preferenceMarkers: zh(['简短', '精简', '一句话', '别太长', '简洁']),
+    label: fixed('本次要求详细'),
   },
   {
-    requestMarkers: ['用英文', '英文回答', 'in english', 'translate to english'],
-    preferenceMarkers: ['中文回答', '用中文', '中文输出'],
-    label: '本次要求英文',
+    requestMarkers: zh(['用英文', '英文回答', 'in english', 'translate to english']),
+    preferenceMarkers: zh(['中文回答', '用中文', '中文输出']),
+    label: fixed('本次要求英文'),
   },
   {
-    requestMarkers: ['用中文', '中文回答', '中文输出'],
-    preferenceMarkers: ['英文回答', '用英文', 'in english'],
-    label: '本次要求中文',
+    requestMarkers: zh(['用中文', '中文回答', '中文输出']),
+    preferenceMarkers: zh(['英文回答', '用英文', 'in english']),
+    label: fixed('本次要求中文'),
   },
 ]
 
@@ -110,6 +111,8 @@ export interface OverrideHit {
 export function detectUserOverrides(
   userRequest: string,
   preferences: Preference[],
+  /** 界面语言：决定覆盖说明的措辞 */
+  locale: Locale = 'zh-CN',
 ): OverrideHit[] {
   const text = userRequest.toLowerCase()
   const hits: OverrideHit[] = []
@@ -124,7 +127,10 @@ export function detectUserOverrides(
       if (requestHit && prefHit) {
         hits.push({
           preference: pref,
-          note: `本次覆盖：${pref.content}（${rule.label}）`,
+          note: translate(locale, '本次覆盖：{content}（{label}）', {
+            content: pref.content,
+            label: translate(locale, rule.label),
+          }),
         })
         break
       }
@@ -164,11 +170,13 @@ export interface AssemblyResult {
 export function assemblePreferences(
   effective: EffectivePreference[],
   userRequest: string,
+  /** 界面语言：决定注入说明的措辞 */
+  locale: Locale = 'zh-CN',
 ): AssemblyResult {
   const candidates = effective.map((e) => e.preference)
 
   // 步骤 1：用户当次表达优先
-  const overrides = detectUserOverrides(userRequest, candidates)
+  const overrides = detectUserOverrides(userRequest, candidates, locale)
   const overriddenIds = new Set(overrides.map((o) => o.preference.id))
 
   const remaining = effective.filter(
@@ -202,7 +210,9 @@ export function assemblePreferences(
   // 步骤 4：裁剪说明
   const droppedNote =
     dropped.length > 0
-      ? `另有 ${dropped.length} 条偏好因注入预算未生效`
+      ? translate(locale, '另有 {n} 条偏好因注入预算未生效', {
+          n: dropped.length,
+        })
       : null
 
   return {
@@ -221,12 +231,21 @@ export function assemblePreferences(
 export function renderPreferencesBlock(
   injected: EffectivePreference[],
   overridden: OverrideHit[],
+  /** 界面语言：注入清单会随提示词一起交给模型，措辞随语言切换 */
+  locale: Locale = 'zh-CN',
 ): string {
+  const t = (key: string, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars)
   const lines: string[] = []
 
   injected.forEach((item, index) => {
-    const sourceLabel = item.preference.source === 'manual' ? '手动' : '学习'
-    let line = `${index + 1}. ${item.preference.content}（来源：${sourceLabel}）`
+    const sourceLabel =
+      item.preference.source === 'manual' ? t('手动') : t('学习')
+    let line = t('{index}. {content}（来源：{label}）', {
+      index: index + 1,
+      content: item.preference.content,
+      label: sourceLabel,
+    })
     if (item.overrideNote) {
       line += `（${item.overrideNote}）`
     }
@@ -237,5 +256,5 @@ export function renderPreferencesBlock(
     lines.push(`- ${hit.note}`)
   }
 
-  return lines.length > 0 ? lines.join('\n') : '（无偏好）'
+  return lines.length > 0 ? lines.join('\n') : t('（无偏好）')
 }

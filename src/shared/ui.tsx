@@ -7,6 +7,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import { IconAlert, IconCheck, IconInfo, IconSpinner, IconX } from './icons'
+import { useI18n } from './i18n'
 
 // ---------------------------------------------------------------------------
 // 按钮
@@ -161,13 +162,14 @@ export function Field({
   children,
   extra,
 }: FieldProps) {
+  const { t } = useI18n()
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <label htmlFor={htmlFor} className="field-label mb-0">
           {label}
           {required && (
-            <span className="ml-1 text-rose-500" aria-label="必填">
+            <span className="ml-1 text-rose-500" aria-label={t('必填')}>
               *
             </span>
           )}
@@ -325,6 +327,8 @@ export function Toast({
   tone?: 'success' | 'danger'
   onDismiss?: () => void
 }) {
+  const { t } = useI18n()
+
   useEffect(() => {
     if (!message || !onDismiss) return
     const timer = setTimeout(onDismiss, 3200)
@@ -357,7 +361,7 @@ export function Toast({
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="关闭提示"
+          aria-label={t('关闭提示')}
           className="text-ink-3 transition-colors hover:text-ink"
         >
           <IconX className="w-4 h-4" />

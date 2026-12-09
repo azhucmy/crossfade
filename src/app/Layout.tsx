@@ -8,7 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useApp } from './context'
 import { detectCapabilities } from '../shared/capabilities'
 import { useTheme } from '../shared/theme'
-import { useI18n } from '../shared/i18n'
+import { fixed, useI18n } from '../shared/i18n'
 import { Alert, Pill } from '../shared/ui'
 import {
   IconChevronDown,
@@ -35,9 +35,9 @@ export type PageKey = 'roles' | 'import' | 'enhance' | 'handoff' | 'settings'
 
 interface NavItem {
   key: PageKey
-  /** 文案键，由 i18n 提供 */
-  labelKey: string
-  descKey: string
+  /** 文案（简体中文原文，作为 i18n 键） */
+  label: string
+  desc: string
   icon: ReactNode
 }
 
@@ -45,32 +45,32 @@ interface NavItem {
 const NAV: NavItem[] = [
   {
     key: 'roles',
-    labelKey: 'nav.roles',
-    descKey: 'nav.roles.desc',
+    label: fixed('角色档案'),
+    desc: fixed('创建与管理角色'),
     icon: <IconUser />,
   },
   {
     key: 'import',
-    labelKey: 'nav.import',
-    descKey: 'nav.import.desc',
+    label: fixed('导入'),
+    desc: fixed('导入对话并选择用途'),
     icon: <IconDownload />,
   },
   {
     key: 'enhance',
-    labelKey: 'nav.enhance',
-    descKey: 'nav.enhance.desc',
+    label: fixed('角色提示词'),
+    desc: fixed('选定角色生成增强提示词'),
     icon: <IconSparkle />,
   },
   {
     key: 'handoff',
-    labelKey: 'nav.handoff',
-    descKey: 'nav.handoff.desc',
+    label: fixed('交接单'),
+    desc: fixed('跨 AI 传递背景'),
     icon: <IconHandoff />,
   },
   {
     key: 'settings',
-    labelKey: 'nav.settings',
-    descKey: 'nav.settings.desc',
+    label: fixed('设置'),
+    desc: fixed('模型配置与数据'),
     icon: <IconSettings />,
   },
 ]
@@ -131,13 +131,13 @@ export function Layout({ page, onNavigate, children }: Props) {
                 {item.icon}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{t(item.labelKey)}</span>
+                <span className="block text-sm font-medium">{t(item.label)}</span>
                 <span
                   className={`mt-0.5 block truncate text-xs ${
                     active ? 'text-brand/80' : 'text-ink-3'
                   }`}
                 >
-                  {t(item.descKey)}
+                  {t(item.desc)}
                 </span>
               </span>
             </button>
@@ -150,7 +150,7 @@ export function Layout({ page, onNavigate, children }: Props) {
         {hasModel ? (
           <div className="flex items-center gap-2 px-2 py-1.5">
             <Pill tone="success" dot>
-              模型已配置
+              {t('模型已配置')}
             </Pill>
           </div>
         ) : (
@@ -160,9 +160,9 @@ export function Layout({ page, onNavigate, children }: Props) {
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-elevated focus-ring"
           >
             <Pill tone="warning" dot>
-              尚未配置模型
+              {t('尚未配置模型')}
             </Pill>
-            <span className="text-xs text-ink-3 underline">{t('common.goSettings')}</span>
+            <span className="text-xs text-ink-3 underline">{t('去设置')}</span>
           </button>
         )}
       </div>
@@ -179,10 +179,10 @@ export function Layout({ page, onNavigate, children }: Props) {
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold tracking-tight text-ink">
-              叠影 Crossfade
+              {t('叠影 Crossfade')}
             </div>
             <div className="truncate text-xs text-ink-3">
-              角色驱动的跨 AI 工作台
+              {t('角色驱动的跨 AI 工作台')}
             </div>
           </div>
         </div>
@@ -200,7 +200,7 @@ export function Layout({ page, onNavigate, children }: Props) {
           <aside
             role="dialog"
             aria-modal="true"
-            aria-label="导航菜单"
+            aria-label={t('导航菜单')}
             className="relative flex h-full w-72 max-w-[82vw] flex-col border-r border-line bg-surface shadow-float"
           >
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
@@ -209,13 +209,13 @@ export function Layout({ page, onNavigate, children }: Props) {
                   <IconSparkle className="h-4 w-4" />
                 </div>
                 <span className="text-sm font-semibold tracking-tight text-ink">
-                  叠影 Crossfade
+                  {t('叠影 Crossfade')}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                aria-label={t('common.close')}
+                aria-label={t('关闭')}
                 className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-elevated hover:text-ink focus-ring"
               >
                 <IconX />
@@ -234,7 +234,7 @@ export function Layout({ page, onNavigate, children }: Props) {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label={t('common.menu')}
+              aria-label={t('打开菜单')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-elevated lg:hidden focus-ring"
             >
               <IconMenu />
@@ -246,7 +246,7 @@ export function Layout({ page, onNavigate, children }: Props) {
                 htmlFor="role-select"
                 className="hidden shrink-0 text-xs font-medium uppercase tracking-wider text-ink-3 sm:block"
               >
-                当前角色
+                {t('当前角色')}
               </label>
               <div className="relative min-w-0 flex-1 sm:max-w-xs">
                 <select
@@ -256,7 +256,7 @@ export function Layout({ page, onNavigate, children }: Props) {
                   className="input w-full appearance-none py-2 pr-9 text-sm"
                 >
                   {/* 改进需求 1.0 · 需求 8：就叫「通用模式」 */}
-                  <option value="">{t('common.generalMode')}</option>
+                  <option value="">{t('通用模式')}</option>
                   {roles.map((role) => (
                     <option key={role.id} value={role.id}>
                       {role.name}
@@ -271,8 +271,8 @@ export function Layout({ page, onNavigate, children }: Props) {
             <button
               type="button"
               onClick={toggle}
-              aria-label={theme === 'dark' ? t('common.toLight') : t('common.toDark')}
-              title={theme === 'dark' ? '浅色模式' : '深色模式'}
+              aria-label={theme === 'dark' ? t('切换到浅色模式') : t('切换到深色模式')}
+              title={theme === 'dark' ? t('浅色模式') : t('深色模式')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-elevated hover:text-ink focus-ring"
             >
               {theme === 'dark' ? <IconSun /> : <IconMoon />}
@@ -285,7 +285,7 @@ export function Layout({ page, onNavigate, children }: Props) {
             <div className="mx-auto mb-6 max-w-4xl space-y-2">
               {caps.issues.map((issue) => (
                 <Alert key={issue} tone="warning">
-                  {issue}
+                  {t(issue)}
                 </Alert>
               ))}
             </div>

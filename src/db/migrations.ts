@@ -25,6 +25,7 @@
 
 import type { Transaction } from 'dexie'
 import { db } from './schema'
+import { fixed } from '../shared/i18n'
 
 /** 单条迁移定义 */
 export interface Migration {
@@ -81,7 +82,7 @@ export async function openDatabase(): Promise<
       db.open(),
       new Promise<never>((_, reject) => {
         setTimeout(
-          () => reject(new Error('打开本地数据库超时（8 秒）')),
+          () => reject(new Error(fixed('打开本地数据库超时（8 秒）'))),
           8000,
         )
       }),
@@ -89,7 +90,7 @@ export async function openDatabase(): Promise<
     return { ok: true }
   } catch (error) {
     const reason =
-      error instanceof Error ? error.message : '未知错误'
+      error instanceof Error ? error.message : fixed('未知错误')
     return { ok: false, reason }
   }
 }

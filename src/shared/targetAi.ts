@@ -7,6 +7,7 @@
  * 用途：交接单页的「目标 AI」下拉选项。
  * 这只是给用户填写的名称标签，用于提示语与埋点，不涉及调用。
  */
+import { fixed } from './i18n'
 
 /** 地区分组 */
 export type AiRegion = 'domestic' | 'overseas'
@@ -21,8 +22,8 @@ export interface TargetAiPreset {
 
 /** 地区展示名 */
 export const REGION_LABEL: Record<AiRegion, string> = {
-  domestic: '国内',
-  overseas: '海外',
+  domestic: fixed('国内'),
+  overseas: fixed('海外'),
 }
 
 /**
@@ -32,15 +33,15 @@ export const REGION_LABEL: Record<AiRegion, string> = {
 export const TARGET_AI_PRESETS: TargetAiPreset[] = [
   // ---- 国内 ----
   { name: 'DeepSeek', region: 'domestic' },
-  { name: '豆包', region: 'domestic' },
+  { name: fixed('豆包'), region: 'domestic' },
   { name: 'Kimi', region: 'domestic' },
-  { name: '通义千问', region: 'domestic' },
-  { name: '文心一言', region: 'domestic' },
-  { name: '智谱清言', region: 'domestic' },
-  { name: '腾讯元宝', region: 'domestic' },
-  { name: '讯飞星火', region: 'domestic' },
+  { name: fixed('通义千问'), region: 'domestic' },
+  { name: fixed('文心一言'), region: 'domestic' },
+  { name: fixed('智谱清言'), region: 'domestic' },
+  { name: fixed('腾讯元宝'), region: 'domestic' },
+  { name: fixed('讯飞星火'), region: 'domestic' },
   { name: 'MiniMax', region: 'domestic' },
-  { name: '阶跃AI', region: 'domestic' },
+  { name: fixed('阶跃AI'), region: 'domestic' },
 
   // ---- 海外 ----
   { name: 'ChatGPT', region: 'overseas' },

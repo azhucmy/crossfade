@@ -20,7 +20,7 @@ import {
   exportAsText,
   type ExportFormat,
 } from '../../src/modules/exporter/formats'
-import { LOCALE_OPTIONS } from '../../src/shared/i18n'
+import { DICTIONARY, LOCALE_OPTIONS } from '../../src/shared/i18n'
 
 beforeEach(async () => {
   await db.open()
@@ -106,10 +106,11 @@ describe('需求 1.2 · 对话融入角色', () => {
 
   it('导入页提供两种用途选项', () => {
     const source = readFileSync('src/pages/Import/index.tsx', 'utf8')
-    assert.ok(source.includes("'role'"))
-    assert.ok(source.includes("'handoff'"))
-    assert.ok(source.includes('import.purposeRole'))
-    assert.ok(source.includes('import.purposeHandoff'))
+    assert.ok(source.includes("value: 'role' as const"))
+    assert.ok(source.includes("value: 'handoff' as const"))
+    // 文案走中文原文键（简体原文即 i18n 键），渲染时由 t() 翻译
+    assert.ok(source.includes("t('改进已保存的角色')"))
+    assert.ok(source.includes("t('生成交接单')"))
   })
 
   it('导入页支持跳转交接单', () => {
@@ -198,91 +199,63 @@ describe('需求 2 · 三语言切换', () => {
   })
 
   it('三语言字典键完全一致（无缺失翻译）', () => {
-    const source = readFileSync('src/shared/i18n.tsx', 'utf8')
+    // 2.0 之后词典结构为「简体中文原文即键」，每个键同时带繁体与英文译文
+    const entries = Object.entries(DICTIONARY)
+    assert.ok(entries.length > 50, '基准字典键数量异常')
 
-    // 提取 zhCN 的所有键（基准）
-    const zhCNStart = source.indexOf('const zhCN: Dict = {')
-    const zhCNEnd = source.indexOf('const zhTW: Dict = {')
-    const zhCNBlock = source.slice(zhCNStart, zhCNEnd)
-    const baseKeys = [...zhCNBlock.matchAll(/^\s+'([^']+)':/gm)].map((m) => m[1])
-
-    assert.ok(baseKeys.length > 50, '基准字典键数量异常')
-
-    // 繁体与英文都基于 zhCN 展开（...zhCN），键必然齐全
-    const zhTWBlock = source.slice(
-      source.indexOf('const zhTW: Dict = {'),
-      source.indexOf('const en: Dict = {'),
-    )
-    assert.ok(zhTWBlock.includes('...zhCN'), '繁体字典应继承简体')
-
-    const enBlock = source.slice(
-      source.indexOf('const en: Dict = {'),
-      source.indexOf('/** 字典表 */'),
-    )
-    assert.ok(enBlock.includes('...zhCN'), '英文字典应继承简体')
+    for (const [key, entry] of entries) {
+      assert.ok(entry['zh-TW']?.length, `缺少繁体译文：${key}`)
+      assert.ok(entry.en?.length, `缺少英文译文：${key}`)
+    }
   })
 
   it('繁体字典覆盖了主要界面文案', () => {
-    const source = readFileSync('src/shared/i18n.tsx', 'utf8')
-    const zhTWBlock = source.slice(
-      source.indexOf('const zhTW: Dict = {'),
-      source.indexOf('const en: Dict = {'),
-    )
     for (const key of [
-      'nav.roles',
-      'nav.import',
-      'nav.enhance',
-      'nav.handoff',
-      'nav.settings',
-      'common.save',
-      'common.cancel',
-      'roles.title',
-      'import.title',
-      'enhance.title',
-      'handoff.title',
-      'settings.title',
+      '角色档案',
+      '导入',
+      '角色提示词',
+      '交接单',
+      '设置',
+      '保存',
+      '取消',
+      '创建与管理角色',
+      '导入对话并选择用途',
+      '选定角色生成增强提示词',
+      '跨 AI 传递背景',
+      '模型配置与数据',
     ]) {
-      assert.ok(
-        zhTWBlock.includes(`'${key}':`),
-        `繁体字典缺少 ${key}`,
-      )
+      const entry = DICTIONARY[key]
+      assert.ok(entry, `繁体字典缺少 ${key}`)
+      assert.ok(entry['zh-TW']?.length, `繁体译文为空：${key}`)
     }
   })
 
   it('英文字典覆盖了主要界面文案', () => {
-    const source = readFileSync('src/shared/i18n.tsx', 'utf8')
-    const enBlock = source.slice(
-      source.indexOf('const en: Dict = {'),
-      source.indexOf('/** 字典表 */'),
-    )
     for (const key of [
-      'nav.roles',
-      'nav.import',
-      'nav.enhance',
-      'nav.handoff',
-      'nav.settings',
-      'common.save',
-      'common.cancel',
-      'roles.title',
-      'import.title',
-      'enhance.title',
-      'handoff.title',
-      'settings.title',
+      '角色档案',
+      '导入',
+      '角色提示词',
+      '交接单',
+      '设置',
+      '保存',
+      '取消',
+      '创建与管理角色',
+      '导入对话并选择用途',
+      '选定角色生成增强提示词',
+      '跨 AI 传递背景',
+      '模型配置与数据',
     ]) {
-      assert.ok(enBlock.includes(`'${key}':`), `英文字典缺少 ${key}`)
+      const entry = DICTIONARY[key]
+      assert.ok(entry, `英文字典缺少 ${key}`)
+      assert.ok(entry.en?.length, `英文译文为空：${key}`)
     }
   })
 
   it('繁体确实是繁体字而非简体', () => {
-    const source = readFileSync('src/shared/i18n.tsx', 'utf8')
-    const zhTWBlock = source.slice(
-      source.indexOf('const zhTW: Dict = {'),
-      source.indexOf('const en: Dict = {'),
-    )
     // 「档案」繁体为「檔案」
-    assert.ok(zhTWBlock.includes('角色檔案'))
+    assert.equal(DICTIONARY['角色档案']['zh-TW'], '角色檔案')
     // 「设置」繁体为「設定」
-    assert.ok(zhTWBlock.includes('設定'))
+    assert.equal(DICTIONARY['设置']['zh-TW'], '設定')
   })
 
   it('设置页有语言切换控件', () => {

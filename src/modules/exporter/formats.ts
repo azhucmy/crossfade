@@ -21,15 +21,16 @@ import {
   AlignmentType,
 } from 'docx'
 import type { HandoffDoc } from '../../schemas'
+import { fixed, translate, zh, type Locale } from '../../shared/i18n'
 
 /** 导出格式 */
 export type ExportFormat = 'text' | 'pdf' | 'word'
 
 /** 格式选项（界面下拉用） */
 export const EXPORT_FORMATS: Array<{ value: ExportFormat; label: string }> = [
-  { value: 'text', label: '文本' },
-  { value: 'pdf', label: 'PDF' },
-  { value: 'word', label: 'Word' },
+  { value: 'text', label: fixed('文本') },
+  { value: 'pdf', label: fixed('PDF') },
+  { value: 'word', label: fixed('Word') },
 ]
 
 /** 触发浏览器下载 */
@@ -64,7 +65,14 @@ export function exportAsText(content: string, filename: string): boolean {
 // ---------------------------------------------------------------------------
 
 /** 交接单 → Word 段落数组 */
-function buildWordParagraphs(doc: HandoffDoc): Paragraph[] {
+/**
+ * 生成 Word 文档的段落结构（纯函数）。
+ *
+ * 导出为 public，便于测试直接校验「导出内容随语言变化」。
+ */
+export function buildWordParagraphs(doc: HandoffDoc, locale: Locale): Paragraph[] {
+  const t = (key: string, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars)
   const p: Paragraph[] = []
 
   const h1 = (text: string) =>
@@ -97,7 +105,7 @@ function buildWordParagraphs(doc: HandoffDoc): Paragraph[] {
   // 标题
   p.push(
     new Paragraph({
-      children: [new TextRun({ text: '交接单', bold: true, size: 36 })],
+      children: [new TextRun({ text: t('交接单'), bold: true, size: 36 })],
       alignment: AlignmentType.CENTER,
       spacing: { after: 120 },
     }),
@@ -106,7 +114,7 @@ function buildWordParagraphs(doc: HandoffDoc): Paragraph[] {
     new Paragraph({
       children: [
         new TextRun({
-          text: `置信度 ${(doc.confidence * 100).toFixed(0)}%`,
+          text: t('置信度 {n}%', { n: (doc.confidence * 100).toFixed(0) }),
           size: 18,
           color: '888888',
         }),
@@ -117,48 +125,50 @@ function buildWordParagraphs(doc: HandoffDoc): Paragraph[] {
   )
 
   // 角色设定
-  p.push(h1('角色设定'))
-  p.push(body(`角色：${doc.roleSetting.roleName}`))
-  p.push(body(`定位：${doc.roleSetting.positioning}`))
-  if (doc.roleSetting.tone) p.push(body(`语气：${doc.roleSetting.tone}`))
+  p.push(h1(t('角色设定')))
+  p.push(body(t('角色：{v}', { v: doc.roleSetting.roleName })))
+  p.push(body(t('定位：{v}', { v: doc.roleSetting.positioning })))
+  if (doc.roleSetting.tone) {
+    p.push(body(t('语气：{v}', { v: doc.roleSetting.tone })))
+  }
   if (doc.roleSetting.keyPreferences.length > 0) {
-    p.push(body(`关键偏好：${doc.roleSetting.keyPreferences.join('；')}`))
+    p.push(body(t('关键偏好：{v}', { v: doc.roleSetting.keyPreferences.join('；') })))
   }
 
   // 背景与目标
-  p.push(h1('背景与目标'))
+  p.push(h1(t('背景与目标')))
   doc.background.split('\n').forEach((line) => {
     if (line.trim()) p.push(body(line))
   })
 
   // 已完成事项
-  p.push(h1('已完成事项'))
-  if (doc.completed.length === 0) p.push(body('（无）'))
+  p.push(h1(t('已完成事项')))
+  if (doc.completed.length === 0) p.push(body(t('（无）')))
   doc.completed.forEach((c) => p.push(bullet(c)))
 
   // 关键决策与理由
-  p.push(h1('关键决策与理由'))
-  if (doc.decisions.length === 0) p.push(body('（无）'))
+  p.push(h1(t('关键决策与理由')))
+  if (doc.decisions.length === 0) p.push(body(t('（无）')))
   doc.decisions.forEach((d) => {
-    p.push(h2(`决策：${d.decision}`))
-    p.push(body(`理由：${d.reason}`))
+    p.push(h2(t('决策：{v}', { v: d.decision })))
+    p.push(body(t('理由：{v}', { v: d.reason })))
   })
 
   // 已排除方案
-  p.push(h1('已排除方案'))
-  if (doc.rejectedApproaches.length === 0) p.push(body('（无）'))
+  p.push(h1(t('已排除方案')))
+  if (doc.rejectedApproaches.length === 0) p.push(body(t('（无）')))
   doc.rejectedApproaches.forEach((r) => p.push(bullet(r)))
 
   // 待办与下一步
-  p.push(h1('待办与下一步'))
-  if (doc.todos.length === 0) p.push(body('（无）'))
+  p.push(h1(t('待办与下一步')))
+  if (doc.todos.length === 0) p.push(body(t('（无）')))
   ;[...doc.todos]
     .sort((a, b) => a.order - b.order)
     .forEach((t) => p.push(body(`${t.order}. ${t.task}`)))
 
   // 术语附注
-  p.push(h1('术语附注'))
-  if (doc.terminologyNote.length === 0) p.push(body('（无）'))
+  p.push(h1(t('术语附注')))
+  if (doc.terminologyNote.length === 0) p.push(body(t('（无）')))
   doc.terminologyNote.forEach((t) => p.push(body(`${t.zh} → ${t.en}`)))
 
   return p
@@ -171,13 +181,15 @@ function buildWordParagraphs(doc: HandoffDoc): Paragraph[] {
 export async function exportAsWord(
   doc: HandoffDoc,
   filename: string,
+  /** 界面语言：决定文档里的标签措辞 */
+  locale: Locale = 'zh-CN',
 ): Promise<boolean> {
   try {
     const document = new Document({
       sections: [
         {
           properties: {},
-          children: buildWordParagraphs(doc),
+          children: buildWordParagraphs(doc, locale),
         },
       ],
     })
@@ -185,7 +197,7 @@ export async function exportAsWord(
     const blob = await Packer.toBlob(document)
     return triggerDownload(blob, filename)
   } catch (error) {
-    console.error('[叠影] Word 导出失败：', error)
+    console.error(zh('[叠影] Word 导出失败：'), error)
     return false
   }
 }
@@ -212,15 +224,27 @@ function escapeHtml(text: string): string {
  * 为什么不用库生成：纯前端生成中文 PDF 需要内嵌中文字体，
  * 体积大且在各浏览器表现不一；浏览器原生打印的字体与排版更可靠。
  */
-export function exportAsPdf(doc: HandoffDoc, title: string): boolean {
+/**
+ * 生成打印用的 HTML（纯函数）。
+ *
+ * 导出为 public，便于测试直接校验「导出内容随语言变化」。
+ */
+export function buildPdfHtml(
+  doc: HandoffDoc,
+  title: string,
+  locale: Locale = 'zh-CN',
+): string {
   const e = escapeHtml
+  const t = (key: string, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars)
+  const none = '<p class="none">' + e(t('（无）')) + '</p>'
   const li = (items: string[]) =>
     items.length === 0
-      ? '<p class="none">（无）</p>'
+      ? none
       : `<ul>${items.map((i) => `<li>${e(i)}</li>`).join('')}</ul>`
 
   const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8">
 <title>${e(title)}</title>
@@ -250,67 +274,78 @@ export function exportAsPdf(doc: HandoffDoc, title: string): boolean {
 </style>
 </head>
 <body>
-  <h1>交接单</h1>
-  <div class="meta">置信度 ${(doc.confidence * 100).toFixed(0)}%</div>
+  <h1>${e(t('交接单'))}</h1>
+  <div class="meta">${e(t('置信度：{n}%', { n: (doc.confidence * 100).toFixed(0) }))}</div>
 
-  <h2>角色设定</h2>
-  <p>角色：${e(doc.roleSetting.roleName)}</p>
-  <p>定位：${e(doc.roleSetting.positioning)}</p>
-  ${doc.roleSetting.tone ? `<p>语气：${e(doc.roleSetting.tone)}</p>` : ''}
+  <h2>${e(t('角色设定'))}</h2>
+  <p>${e(t('角色：{v}', { v: doc.roleSetting.roleName }))}</p>
+  <p>${e(t('定位：{v}', { v: doc.roleSetting.positioning }))}</p>
+  ${doc.roleSetting.tone ? `<p>${e(t('语气：{v}', { v: doc.roleSetting.tone }))}</p>` : ''}
   ${
     doc.roleSetting.keyPreferences.length > 0
-      ? `<p>关键偏好：${e(doc.roleSetting.keyPreferences.join('；'))}</p>`
+      ? `<p>${e(t('关键偏好：{v}', { v: doc.roleSetting.keyPreferences.join('；') }))}</p>`
       : ''
   }
 
-  <h2>背景与目标</h2>
+  <h2>${e(t('背景与目标'))}</h2>
   <p>${e(doc.background).replace(/\n/g, '<br>')}</p>
 
-  <h2>已完成事项</h2>
+  <h2>${e(t('已完成事项'))}</h2>
   ${li(doc.completed)}
 
-  <h2>关键决策与理由</h2>
+  <h2>${e(t('关键决策与理由'))}</h2>
   ${
     doc.decisions.length === 0
-      ? '<p class="none">（无）</p>'
+      ? none
       : doc.decisions
           .map(
             (d) =>
-              `<h3>决策：${e(d.decision)}</h3><p class="reason">理由：${e(d.reason)}</p>`,
+              `<h3>${e(t('决策：{v}', { v: d.decision }))}</h3><p class="reason">${e(t('理由：{v}', { v: d.reason }))}</p>`,
           )
           .join('')
   }
 
-  <h2>已排除方案</h2>
+  <h2>${e(t('已排除方案'))}</h2>
   ${li(doc.rejectedApproaches)}
 
-  <h2>待办与下一步</h2>
+  <h2>${e(t('待办与下一步'))}</h2>
   ${
     doc.todos.length === 0
-      ? '<p class="none">（无）</p>'
+      ? none
       : `<ol>${[...doc.todos]
           .sort((a, b) => a.order - b.order)
-          .map((t) => `<li>${e(t.task)}</li>`)
+          .map((t2) => `<li>${e(t2.task)}</li>`)
           .join('')}</ol>`
   }
 
-  <h2>术语附注</h2>
+  <h2>${e(t('术语附注'))}</h2>
   ${
     doc.terminologyNote.length === 0
-      ? '<p class="none">（无）</p>'
+      ? none
       : `<ul>${doc.terminologyNote
-          .map((t) => `<li class="term">${e(t.zh)} → ${e(t.en)}</li>`)
+          .map((t2) => `<li class="term">${e(t2.zh)} → ${e(t2.en)}</li>`)
           .join('')}</ul>`
   }
 
   <script>
-    // 渲染完成后自动唤起打印对话框
+    // Auto-open the print dialog once the document is rendered.
     window.addEventListener('load', function () {
       setTimeout(function () { window.print() }, 150)
     })
   </script>
 </body>
 </html>`
+  return html
+}
+
+/** 导出为 PDF：生成 HTML 后唤起浏览器打印 */
+export function exportAsPdf(
+  doc: HandoffDoc,
+  title: string,
+  /** 界面语言：决定文档里的标签措辞 */
+  locale: Locale = 'zh-CN',
+): boolean {
+  const html = buildPdfHtml(doc, title, locale)
 
   try {
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
@@ -320,11 +355,11 @@ export function exportAsPdf(doc: HandoffDoc, title: string): boolean {
       URL.revokeObjectURL(url)
       return false
     }
-    // 打印完成后释放
+    // Release the object URL after printing finishes
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
     return true
   } catch (error) {
-    console.error('[叠影] PDF 导出失败：', error)
+    console.error(zh('[叠影] PDF 导出失败：'), error)
     return false
   }
 }

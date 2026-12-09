@@ -7,6 +7,7 @@
  * - BR-10 永不静默写入 / BR-11 模型输出不回写 / BR-12 来源可追溯
  * - 9.2 candidates 表
  */
+import { fixed, zh } from '../../shared/i18n'
 
 import { db } from '../../db/schema'
 import { createCandidate, createPreference } from '../../db/factory'
@@ -46,7 +47,7 @@ export async function extractCandidates(
   const existingBlock =
     existingPreferences.length > 0
       ? existingPreferences.map((p) => `- ${p.content}`).join('\n')
-      : '（暂无）'
+      : zh('（暂无）')
 
   const systemPrompt = renderTemplate(template, {
     role_id: roleId ?? 'null',
@@ -75,7 +76,7 @@ export async function extractCandidates(
       ok: false,
       candidates: [],
       errorCode: 'ERR-004',
-      errorMessage: '本次生成异常，已降级为基础结构',
+      errorMessage: fixed('本次生成异常，已降级为基础结构'),
     }
   }
 
@@ -85,7 +86,7 @@ export async function extractCandidates(
       ok: false,
       candidates: [],
       errorCode: 'ERR-004',
-      errorMessage: '本次生成异常，已降级为基础结构',
+      errorMessage: fixed('本次生成异常，已降级为基础结构'),
     }
   }
 

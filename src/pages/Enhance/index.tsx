@@ -37,6 +37,7 @@ import {
 } from '../../modules/exporter'
 import type { LengthTier } from '../../modules/provider'
 import type { Terminology } from '../../shared/types'
+import { fixed, useI18n } from '../../shared/i18n'
 import {
   Alert,
   Button,
@@ -65,6 +66,7 @@ interface Props {
 
 export function EnhancePage({ onNavigate }: Props) {
   const { currentRole, providerConfig, hasModel } = useApp()
+  const { t, locale } = useI18n()
 
   const [userRequest, setUserRequest] = useState('')
   const [language, setLanguage] = useState<'zh' | 'en' | 'both'>('zh')
@@ -90,22 +92,26 @@ export function EnhancePage({ onNavigate }: Props) {
     setEdited(false)
 
     if (!userRequest.trim()) {
-      setError('请先描述你的需求')
+      setError(t('请先描述你的需求'))
       return
     }
 
     if (!hasModel) {
-      setError('尚未配置模型，去设置')
+      setError(t('尚未配置模型，去设置'))
       return
     }
 
     setLoading(true)
     try {
       // 1. 作用域解析（BR-02）
-      const resolution = await resolveScope(currentRole?.id ?? null)
+      const resolution = await resolveScope(currentRole?.id ?? null, locale)
 
       // 2. 注入预算裁剪（BR-03）+ 用户当次表达优先（BR-02.3）
-      const assembled = assemblePreferences(resolution.effective, userRequest)
+      const assembled = assemblePreferences(
+        resolution.effective,
+        userRequest,
+        locale,
+      )
       setAssembly(assembled)
 
       // 3. 术语表
@@ -113,7 +119,7 @@ export function EnhancePage({ onNavigate }: Props) {
       setTerms(roleTerms)
 
       // 4. 脱敏（BR-07）
-      const redaction = await redact(userRequest, maskPii, sessionMap)
+      const redaction = await redact(userRequest, maskPii, sessionMap, locale)
       setPiiHits(redaction.hits)
 
       // 5. 生成
@@ -129,14 +135,15 @@ export function EnhancePage({ onNavigate }: Props) {
         terms: roleTerms.map((t) => ({ zh: t.zh, en: t.en })),
         // BR-08.1：语言为 en 或 both 时注入术语锁定段
         terminologyBlock: renderTerminologyBlock(roleTerms, language),
+        locale,
       })
 
       setOutput(result)
       if (!result.ok && result.errorMessage) {
-        setError(result.errorMessage)
+        setError(t(result.errorMessage))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '生成失败')
+      setError(t(e instanceof Error ? e.message : fixed('生成失败')))
     } finally {
       setLoading(false)
     }
@@ -145,9 +152,9 @@ export function EnhancePage({ onNavigate }: Props) {
   /** 复制：未编辑即复制 → 记录命中（文档 12.3） */
   const handleCopy = async () => {
     if (!output?.result) return
-    const r = await copyToClipboard(enhanceToText(output.result))
+    const r = await copyToClipboard(enhanceToText(output.result, locale), locale)
     if (r.ok) {
-      setToast('已复制到剪贴板')
+      setToast(t('已复制到剪贴板'))
       if (!edited && output.generationId) {
         await markGenerationEdited(output.generationId)
         for (const id of output.injectedIds) {
@@ -155,59 +162,66 @@ export function EnhancePage({ onNavigate }: Props) {
         }
       }
     } else {
-      setError(r.message)
+      setError(t(r.message))
     }
   }
 
   const handleExport = () => {
     if (!output?.result) return
     const r = downloadText(
-      enhanceToMarkdown(output.result),
-      makeFilename('增强提示词', 'md'),
+      enhanceToMarkdown(output.result, locale),
+      makeFilename(t('增强提示词'), 'md'),
+      'text/markdown;charset=utf-8',
+      locale,
     )
-    if (!r.ok) setError(r.message)
-    else setToast('已导出 Markdown')
+    if (!r.ok) setError(t(r.message))
+    else setToast(t('已导出 Markdown'))
   }
 
   /** 一键采用术语表译法（BR-08.4） */
   const handleApplyTerms = () => {
     if (!output?.result) return
-    const applied = applyTerminology(enhanceToText(output.result), terms)
+    const applied = applyTerminology(
+      enhanceToText(output.result, locale),
+      terms,
+    )
     const r = downloadText(
       applied.text,
-      makeFilename('增强提示词-术语修正', 'txt'),
+      makeFilename(t('增强提示词-术语修正'), 'txt'),
       'text/plain;charset=utf-8',
+      locale,
     )
-    if (r.ok) setToast(`已替换 ${applied.replacedCount} 处术语并导出`)
+    if (r.ok)
+      setToast(t('已替换 {n} 处术语并导出', { n: applied.replacedCount }))
   }
 
   /** 拒绝某条偏好（文档 12.3） */
   const handleReject = async (prefId: string) => {
     await recordRejection(prefId)
-    setToast('已记录否决，该偏好强度下降')
+    setToast(t('已记录否决，该偏好强度下降'))
   }
 
   const consistency = output?.result
-    ? checkConsistency(enhanceToText(output.result), terms)
+    ? checkConsistency(enhanceToText(output.result, locale), terms)
     : null
 
-  const piiSummary = summarizeHits(piiHits)
+  const piiSummary = summarizeHits(piiHits, locale)
 
   return (
     <PageContainer>
       <PageHeader
-        title="提示词增强"
-        description="写一句你的需求，叠影会套用当前角色的偏好，生成结构完整的提示词。"
+        title={t('提示词增强')}
+        description={t('写一句你的需求，叠影会套用当前角色的偏好，生成结构完整的提示词。')}
       />
 
       {/* 输入区 */}
       <Card className="space-y-6">
         <Field
-          label="你的需求"
+          label={t('你的需求')}
           htmlFor="request"
           required
-          extra={`${userRequest.length} 字`}
-          hint="写清楚你要 AI 做什么、需要什么形式的结果"
+          extra={t('{n} 字', { n: userRequest.length })}
+          hint={t('写清楚你要 AI 做什么、需要什么形式的结果')}
         >
           <textarea
             id="request"
@@ -222,7 +236,7 @@ export function EnhancePage({ onNavigate }: Props) {
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="输出语言" htmlFor="lang">
+          <Field label={t('输出语言')} htmlFor="lang">
             <div className="relative">
               <select
                 id="lang"
@@ -232,15 +246,15 @@ export function EnhancePage({ onNavigate }: Props) {
                 }
                 className="input appearance-none pr-9"
               >
-                <option value="zh">中文</option>
-                <option value="en">英文</option>
-                <option value="both">中英对照</option>
+                <option value="zh">{t('中文')}</option>
+                <option value="en">{t('英文')}</option>
+                <option value="both">{t('中英对照')}</option>
               </select>
               <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             </div>
           </Field>
 
-          <Field label="输出长度" htmlFor="tier">
+          <Field label={t('输出长度')} htmlFor="tier">
             <div className="relative">
               <select
                 id="tier"
@@ -248,9 +262,9 @@ export function EnhancePage({ onNavigate }: Props) {
                 onChange={(e) => setLengthTier(e.target.value as LengthTier)}
                 className="input appearance-none pr-9"
               >
-                <option value="concise">精简</option>
-                <option value="standard">标准</option>
-                <option value="full">完整</option>
+                <option value="concise">{t('精简')}</option>
+                <option value="standard">{t('标准')}</option>
+                <option value="full">{t('完整')}</option>
               </select>
               <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             </div>
@@ -268,10 +282,10 @@ export function EnhancePage({ onNavigate }: Props) {
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
               <IconShield className="h-4 w-4 text-ink-3" />
-              自动脱敏
+              {t('自动脱敏')}
             </span>
             <span className="mt-0.5 block text-xs text-ink-3">
-              手机号、邮箱、身份证等敏感信息会被替换成占位符，不发送给模型
+              {t('手机号、邮箱、身份证等敏感信息会被替换成占位符，不发送给模型')}
             </span>
           </span>
         </label>
@@ -287,11 +301,11 @@ export function EnhancePage({ onNavigate }: Props) {
                 size="sm"
                 onClick={() => onNavigate('settings')}
               >
-                去设置
+                {t('去设置')}
               </Button>
             }
           >
-            尚未配置模型，无法生成。
+            {t('尚未配置模型，无法生成。')}
           </Alert>
         )}
 
@@ -302,7 +316,7 @@ export function EnhancePage({ onNavigate }: Props) {
             disabled={!hasModel}
             icon={<IconSparkle className="h-4 w-4" />}
           >
-            {loading ? '生成中' : '生成增强提示词'}
+            {loading ? t('生成中') : t('生成增强提示词')}
           </Button>
         </div>
       </Card>
@@ -314,15 +328,17 @@ export function EnhancePage({ onNavigate }: Props) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold text-ink">
-                  本次注入了 {assembly.injected.length} 条偏好
+                  {t('本次注入了 {n} 条偏好', { n: assembly.injected.length })}
                 </h2>
-                <Pill tone="neutral">约 {assembly.totalTokens} token</Pill>
+                <Pill tone="neutral">
+                  {t('约 {n} token', { n: assembly.totalTokens })}
+                </Pill>
                 {assembly.droppedNote && (
                   <Pill tone="warning">{assembly.droppedNote}</Pill>
                 )}
               </div>
               <p className="mt-1.5 text-xs text-ink-3">
-                注入内容决定了提示词里的「约束与偏好」段
+                {t('注入内容决定了提示词里的「约束与偏好」段')}
               </p>
             </div>
             <Button
@@ -330,7 +346,7 @@ export function EnhancePage({ onNavigate }: Props) {
               size="sm"
               onClick={() => setShowDetail((v) => !v)}
             >
-              {showDetail ? '收起' : '为什么这段提示词长这样'}
+              {showDetail ? t('收起') : t('为什么这段提示词长这样')}
             </Button>
           </div>
 
@@ -338,10 +354,10 @@ export function EnhancePage({ onNavigate }: Props) {
             <div className="mt-5 space-y-5 border-t border-line pt-5 text-sm">
               <div>
                 <div className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">
-                  已注入（按优先级排序）
+                  {t('已注入（按优先级排序）')}
                 </div>
                 {assembly.injected.length === 0 ? (
-                  <p className="text-ink-3">无</p>
+                  <p className="text-ink-3">{t('无')}</p>
                 ) : (
                   <ul className="space-y-2">
                     {assembly.injected.map((item) => (
@@ -356,7 +372,7 @@ export function EnhancePage({ onNavigate }: Props) {
                               : 'neutral'
                           }
                         >
-                          {item.preference.scope === 'role' ? '角色' : '全局'}
+                          {item.preference.scope === 'role' ? t('角色') : t('全局')}
                         </Pill>
                         <span className="min-w-0 flex-1 text-ink-2">
                           {item.preference.content}
@@ -367,16 +383,18 @@ export function EnhancePage({ onNavigate }: Props) {
                           )}
                         </span>
                         <span className="shrink-0 text-xs text-ink-3">
-                          强度 {item.preference.strength.toFixed(2)}
+                          {t('强度 {v}', {
+                            v: item.preference.strength.toFixed(2),
+                          })}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleReject(item.preference.id)}
                           className="btn-ghost shrink-0 !px-2 !py-1 text-xs"
-                          title="这次不该用它"
+                          title={t('这次不该用它')}
                         >
                           <IconArrowDown className="h-3.5 w-3.5" />
-                          否决
+                          {t('否决')}
                         </button>
                       </li>
                     ))}
@@ -387,7 +405,7 @@ export function EnhancePage({ onNavigate }: Props) {
               {assembly.overridden.length > 0 && (
                 <div>
                   <div className="mb-2 text-xs font-medium uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                    被你的当次表达覆盖
+                    {t('被你的当次表达覆盖')}
                   </div>
                   <ul className="space-y-1.5">
                     {assembly.overridden.map((o) => (
@@ -402,7 +420,7 @@ export function EnhancePage({ onNavigate }: Props) {
               {assembly.dropped.length > 0 && (
                 <div>
                   <div className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">
-                    因注入预算未生效
+                    {t('因注入预算未生效')}
                   </div>
                   <ul className="space-y-1.5">
                     {assembly.dropped.map((item) => (
@@ -431,7 +449,7 @@ export function EnhancePage({ onNavigate }: Props) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <h2 className="text-base font-semibold tracking-tight text-ink">
-                增强结果
+                {t('增强结果')}
               </h2>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <Pill
@@ -444,15 +462,19 @@ export function EnhancePage({ onNavigate }: Props) {
                   }
                   dot
                 >
-                  置信度 {(output.confidence * 100).toFixed(0)}%
+                  {t('置信度 {n}%', {
+                    n: (output.confidence * 100).toFixed(0),
+                  })}
                 </Pill>
-                {output.degraded && <Pill tone="danger">已降级</Pill>}
+                {output.degraded && <Pill tone="danger">{t('已降级')}</Pill>}
                 {output.schemaRetries > 0 && (
                   <Pill tone="neutral">
-                    schema 重试 {output.schemaRetries} 次
+                    {t('schema 重试 {n} 次', { n: output.schemaRetries })}
                   </Pill>
                 )}
-                <Pill tone="neutral">耗时 {output.durationMs}ms</Pill>
+                <Pill tone="neutral">
+                  {t('耗时 {n}ms', { n: output.durationMs })}
+                </Pill>
               </div>
             </div>
 
@@ -463,21 +485,21 @@ export function EnhancePage({ onNavigate }: Props) {
                 onClick={handleExport}
                 icon={<IconDownload className="h-4 w-4" />}
               >
-                导出
+                {t('导出')}
               </Button>
               <Button
                 size="sm"
                 onClick={handleCopy}
                 icon={<IconCopy className="h-4 w-4" />}
               >
-                复制
+                {t('复制')}
               </Button>
             </div>
           </div>
 
           {output.confidenceLevel === 'warn' && (
             <Alert tone="warning">
-              部分要求把握不足，以下是草稿，请确认
+              {t('部分要求把握不足，以下是草稿，请确认')}
             </Alert>
           )}
           {output.confidenceLevel === 'draft' && (
@@ -490,33 +512,33 @@ export function EnhancePage({ onNavigate }: Props) {
                   onClick={handleGenerate}
                   icon={<IconRefresh className="h-4 w-4" />}
                 >
-                  重新生成
+                  {t('重新生成')}
                 </Button>
               }
             >
-              把握不足，建议重新生成或补充需求描述
+              {t('把握不足，建议重新生成或补充需求描述')}
             </Alert>
           )}
 
           {/* 五段结构 */}
           <div className="space-y-3">
-            <ResultBlock title="一、角色设定">
+            <ResultBlock title={t('一、角色设定')}>
               <dl className="space-y-1.5 text-sm">
                 <div className="flex gap-2">
-                  <dt className="w-12 shrink-0 text-ink-3">角色</dt>
+                  <dt className="w-12 shrink-0 text-ink-3">{t('角色')}</dt>
                   <dd className="text-ink-2">
                     {output.result.roleSetting.roleName}
                   </dd>
                 </div>
                 <div className="flex gap-2">
-                  <dt className="w-12 shrink-0 text-ink-3">定位</dt>
+                  <dt className="w-12 shrink-0 text-ink-3">{t('定位')}</dt>
                   <dd className="text-ink-2">
                     {output.result.roleSetting.positioning}
                   </dd>
                 </div>
                 {output.result.roleSetting.tone && (
                   <div className="flex gap-2">
-                    <dt className="w-12 shrink-0 text-ink-3">语气</dt>
+                    <dt className="w-12 shrink-0 text-ink-3">{t('语气')}</dt>
                     <dd className="text-ink-2">
                       {output.result.roleSetting.tone}
                     </dd>
@@ -525,15 +547,15 @@ export function EnhancePage({ onNavigate }: Props) {
               </dl>
             </ResultBlock>
 
-            <ResultBlock title="二、任务描述">
+            <ResultBlock title={t('二、任务描述')}>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.taskDescription}
               </p>
             </ResultBlock>
 
-            <ResultBlock title="三、约束与偏好">
+            <ResultBlock title={t('三、约束与偏好')}>
               {output.result.constraints.length === 0 ? (
-                <p className="text-sm text-ink-3">无额外要求</p>
+                <p className="text-sm text-ink-3">{t('无额外要求')}</p>
               ) : (
                 <ul className="space-y-2.5">
                   {output.result.constraints.map((c, i) => (
@@ -544,12 +566,12 @@ export function EnhancePage({ onNavigate }: Props) {
                           {c.content}
                         </span>
                         <Pill tone={c.source === 'manual' ? 'neutral' : 'brand'}>
-                          {c.source === 'manual' ? '手动' : '学习'}
+                          {c.source === 'manual' ? t('手动') : t('学习')}
                         </Pill>
                       </div>
                       {c.evidence && (
                         <p className="mt-1 pl-5 text-xs text-ink-3">
-                          依据：「{c.evidence}」
+                          {t('依据：「{v}」', { v: c.evidence })}
                         </p>
                       )}
                     </li>
@@ -558,13 +580,13 @@ export function EnhancePage({ onNavigate }: Props) {
               )}
             </ResultBlock>
 
-            <ResultBlock title="四、输出格式">
+            <ResultBlock title={t('四、输出格式')}>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.outputFormat}
               </p>
             </ResultBlock>
 
-            <ResultBlock title="五、预期产出">
+            <ResultBlock title={t('五、预期产出')}>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.expectedDeliverable}
               </p>
@@ -577,19 +599,23 @@ export function EnhancePage({ onNavigate }: Props) {
               tone="warning"
               action={
                 <Button variant="secondary" size="sm" onClick={handleApplyTerms}>
-                  采用术语表译法
+                  {t('采用术语表译法')}
                 </Button>
               }
             >
               <div className="space-y-1.5">
                 <div>
-                  译文与术语表不一致（一致率{' '}
-                  {(consistency.rate * 100).toFixed(0)}%）
+                  {t('译文与术语表不一致（一致率 {n}%）', {
+                    n: (consistency.rate * 100).toFixed(0),
+                  })}
                 </div>
                 <ul className="space-y-1 text-xs">
                   {consistency.inconsistencies.map((inc) => (
                     <li key={inc.term.id}>
-                      · 「{inc.term.zh}」应译为「{inc.expected}」
+                      · {t('「{zh}」应译为「{en}」', {
+                        zh: inc.term.zh,
+                        en: inc.expected,
+                      })}
                     </li>
                   ))}
                 </ul>
@@ -603,8 +629,8 @@ export function EnhancePage({ onNavigate }: Props) {
       {!output && !loading && (
         <EmptyState
           icon={<IconSparkle className="h-6 w-6" />}
-          title="还没有生成结果"
-          description="在上面写下你的需求，叠影会套用当前角色的偏好，生成可直接投入使用的完整提示词。"
+          title={t('还没有生成结果')}
+          description={t('在上面写下你的需求，叠影会套用当前角色的偏好，生成可直接投入使用的完整提示词。')}
         />
       )}
 

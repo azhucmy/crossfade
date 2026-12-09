@@ -5,6 +5,7 @@
  */
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { fixed } from '../shared/i18n'
 import type { Role } from '../shared/types'
 import { listRoles } from '../modules/role'
 import {
@@ -93,6 +94,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useApp(): AppState {
   const ctx = useContext(AppContext)
-  if (!ctx) throw new Error('useApp 必须在 AppProvider 内使用')
+  if (!ctx) throw new Error(fixed('useApp 必须在 AppProvider 内使用'))
   return ctx
 }

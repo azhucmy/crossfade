@@ -22,6 +22,7 @@ import {
 import { copyToClipboard } from '../modules/exporter'
 import { Alert, Button, Field } from './ui'
 import { IconCheck, IconCopy, IconSparkle } from './icons'
+import { useI18n } from './i18n'
 
 interface Props {
   /** 默认选中的用途 */
@@ -51,10 +52,13 @@ export function SummaryImport({
   const [copied, setCopied] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
 
-  const prompt = getSummaryPrompt(selected)
+  const { t, locale } = useI18n()
+
+  // 提示词跟随界面语言：切到英文时复制出去的就是英文提示词
+  const prompt = getSummaryPrompt(selected, locale)
 
   const handleCopy = async () => {
-    const r = await copyToClipboard(prompt)
+    const r = await copyToClipboard(prompt, locale)
     if (r.ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
@@ -65,7 +69,7 @@ export function SummaryImport({
 
   const handleSubmit = () => {
     if (!raw.trim()) {
-      setLocalError('请先粘贴 AI 输出的总结内容')
+      setLocalError(t('请先粘贴 AI 输出的总结内容'))
       return
     }
     setLocalError(null)
@@ -79,11 +83,11 @@ export function SummaryImport({
       {/* 用途切换 */}
       <div className="space-y-2">
         <div className="text-xs font-medium uppercase tracking-wider text-ink-3">
-          选择用途
+          {t('选择用途')}
         </div>
         <div
           role="tablist"
-          aria-label="总结用途"
+          aria-label={t('总结用途')}
           className="flex flex-wrap gap-2"
         >
           {SUMMARY_PURPOSES.map((p) => {
@@ -101,19 +105,19 @@ export function SummaryImport({
                     : 'border border-line bg-surface text-ink-2 hover:text-ink'
                 }`}
               >
-                {PURPOSE_LABEL[p]}
+                {t(PURPOSE_LABEL[p])}
               </button>
             )
           })}
         </div>
-        <p className="text-xs text-ink-3">{PURPOSE_HINT[selected]}</p>
+        <p className="text-xs text-ink-3">{t(PURPOSE_HINT[selected])}</p>
       </div>
 
       {/* 第一步：复制提示词 */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium text-ink">
-            第一步 · 复制这段提示词，发给原 AI
+            {t('第一步 · 复制这段提示词，发给原 AI')}
           </span>
           <Button
             variant="secondary"
@@ -127,7 +131,7 @@ export function SummaryImport({
               )
             }
           >
-            {copied ? '已复制' : '复制提示词'}
+            {copied ? t('已复制') : t('复制提示词')}
           </Button>
         </div>
         <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-surface p-3 text-xs leading-relaxed text-ink-2">
@@ -137,10 +141,10 @@ export function SummaryImport({
 
       {/* 第二步：粘贴总结 */}
       <Field
-        label="第二步 · 把 AI 输出的内容粘贴到这里"
+        label={t('第二步 · 把 AI 输出的内容粘贴到这里')}
         htmlFor={`summary-${purpose}`}
-        extra={raw.length ? `${raw.length} 字` : undefined}
-        hint="粘贴 AI 返回的完整 JSON（以 { 开头、} 结尾）"
+        extra={raw.length ? t('{n} 字', { n: raw.length }) : undefined}
+        hint={t('粘贴 AI 返回的完整 JSON（以 { 开头、} 结尾）')}
       >
         <textarea
           id={`summary-${purpose}`}

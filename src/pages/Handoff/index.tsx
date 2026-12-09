@@ -34,7 +34,7 @@ import type { LengthTier } from '../../modules/provider'
 import type { Role } from '../../shared/types'
 import type { HandoffDoc } from '../../schemas'
 import { SummaryImport } from '../../shared/SummaryImport'
-import { useI18n } from '../../shared/i18n'
+import { fixed, formatDateTime, useI18n } from '../../shared/i18n'
 import { EXPORT_FORMATS, exportAsPdf, exportAsWord, type ExportFormat } from '../../modules/exporter/formats'
 import { parseHandoffSummary } from '../../modules/import/summary'
 import {
@@ -73,7 +73,7 @@ interface Props {
 
 export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
   const { roles, providerConfig, hasModel } = useApp()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const [dialogue, setDialogue] = useState('')
   // 需求 5：页面内独立的角色选择
@@ -149,9 +149,9 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
       const text = await file.text()
       setDialogue(text)
       setError(null)
-      setToast(`已导入 ${file.name}（${text.length} 字）`)
+      setToast(t('已导入 {file}（{n} 字）', { file: file.name, n: text.length }))
     } catch {
-      setError('读取文件失败，请改用复制粘贴')
+      setError(t('读取文件失败，请改用复制粘贴'))
     }
   }
 
@@ -160,18 +160,18 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
     setOutput(null)
 
     if (!dialogue.trim()) {
-      setError('请先粘贴或导入要交接的对话')
+      setError(t('请先粘贴或导入要交接的对话'))
       return
     }
     if (!hasModel) {
-      setError('尚未配置模型，去设置')
+      setError(t('尚未配置模型，去设置'))
       return
     }
 
     setLoading(true)
     try {
       // 需求 5：同步调用所选角色的偏好与术语
-      const resolution = await resolveScope(roleId || null)
+      const resolution = await resolveScope(roleId || null, locale)
       const keyPreferences = resolution.effective
         .slice(0, 5)
         .map((e) => e.preference.content)
@@ -179,7 +179,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
       const terms = selectedRole ? await listTerms(selectedRole.id) : []
 
       const sessionMap: SessionMap = new Map()
-      const redaction = await redact(dialogue, maskPii, sessionMap)
+      const redaction = await redact(dialogue, maskPii, sessionMap, locale)
       setPiiHits(redaction.hits)
 
       const result = await runHandoff({
@@ -191,6 +191,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
         lengthTier,
         keyPreferences,
         terms: terms.map((t) => ({ zh: t.zh, en: t.en })),
+        locale,
       })
 
       setOutput(result)
@@ -200,7 +201,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
         await db.handoffs.add(
           createHandoff({
             roleId: roleId || '',
-            content: handoffToText(result.result),
+            content: handoffToText(result.result, locale),
             sourceLength: dialogue.length,
             targetAi: targetAi || undefined,
             language,
@@ -211,10 +212,10 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
         )
         await loadHistory()
       } else if (result.errorMessage) {
-        setError(result.errorMessage)
+        setError(t(result.errorMessage))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '生成失败')
+      setError(t(e instanceof Error ? e.message : fixed('生成失败')))
     } finally {
       setLoading(false)
     }
@@ -231,7 +232,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
     const parsed = parseHandoffSummary(raw)
     if (!parsed.ok) {
-      setError(parsed.message)
+      setError(t(parsed.message))
       return
     }
 
@@ -240,7 +241,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
     // 从所选角色补全角色设定段
     let keyPreferences: string[] = []
     if (roleId) {
-      const resolution = await resolveScope(roleId)
+      const resolution = await resolveScope(roleId, locale)
       keyPreferences = resolution.effective
         .slice(0, 5)
         .map((e) => e.preference.content)
@@ -248,8 +249,8 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
     const result: HandoffDoc = {
       roleSetting: {
-        roleName: selectedRole?.name || '通用模式',
-        positioning: selectedRole?.positioning || '未选择角色',
+        roleName: selectedRole?.name || t('通用模式'),
+        positioning: selectedRole?.positioning || t('未选择角色'),
         tone: null,
         keyPreferences,
       },
@@ -278,7 +279,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
     await db.handoffs.add(
       createHandoff({
         roleId: roleId || '',
-        content: handoffToText(result),
+        content: handoffToText(result, locale),
         sourceLength: raw.length,
         targetAi: targetAi || undefined,
         language,
@@ -289,14 +290,14 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
     )
     await loadHistory()
 
-    setToast('已从总结导入交接单')
+    setToast(t('已从总结导入交接单'))
   }
 
   const handleCopy = async () => {
     if (!output?.result) return
-    const r = await copyToClipboard(handoffToText(output.result))
-    if (r.ok) setToast('已复制到剪贴板')
-    else setError(r.message)
+    const r = await copyToClipboard(handoffToText(output.result, locale), locale)
+    if (r.ok) setToast(t('已复制到剪贴板'))
+    else setError(t(r.message))
   }
 
   /**
@@ -305,53 +306,54 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
   const handleExport = async () => {
     if (!output?.result) return
     const doc = output.result
-    const base = makeFilename('交接单', 'txt').replace(/\.txt$/, '')
+    const base = makeFilename(t('交接单'), 'txt').replace(/\.txt$/, '')
 
     if (exportFormat === 'text') {
       const r = downloadText(
-        handoffToMarkdown(doc),
+        handoffToMarkdown(doc, locale),
         `${base}.md`,
         'text/markdown;charset=utf-8',
+        locale,
       )
-      if (r.ok) setToast(t('common.export'))
-      else setError(r.message)
+      if (r.ok) setToast(t('导出'))
+      else setError(t(r.message))
       return
     }
 
     if (exportFormat === 'word') {
-      const ok = await exportAsWord(doc, `${base}.docx`)
-      if (ok) setToast(t('common.export'))
-      else setError('Word 导出失败')
+      const ok = await exportAsWord(doc, `${base}.docx`, locale)
+      if (ok) setToast(t('导出'))
+      else setError(t('Word 导出失败'))
       return
     }
 
     // PDF：唤起浏览器打印对话框，用户在其中选「另存为 PDF」
-    const ok = exportAsPdf(doc, base)
-    if (ok) setToast('已打开打印面板，请选择「另存为 PDF」')
-    else setError('无法打开打印面板，请检查浏览器是否拦截了弹出窗口')
+    const ok = exportAsPdf(doc, base, locale)
+    if (ok) setToast(t('已打开打印面板，请选择「另存为 PDF」'))
+    else setError(t('无法打开打印面板，请检查浏览器是否拦截了弹出窗口'))
   }
 
-  const piiSummary = summarizeHits(piiHits)
+  const piiSummary = summarizeHits(piiHits, locale)
 
   return (
     <PageContainer>
       <PageHeader
-        title="交接单"
-        description="把一段对话整理成背景文档，交给下一个 AI，让它接着干而不必从头讲起。"
+        title={t('交接单')}
+        description={t('把一段对话整理成背景文档，交给下一个 AI，让它接着干而不必从头讲起。')}
       />
 
       <Card className="space-y-6">
         {/* 总结产物导入（主推）：让原 AI 总结对话后导入，不依赖模型配置 */}
         <div className="space-y-2">
           <div className="text-sm font-medium text-ink">
-            从总结导入（推荐）
+            {t('从总结导入（推荐）')}
           </div>
           <p className="text-xs text-ink-3">
-            让原 AI 把对话总结成交接单格式，粘贴回来即可生成，无需调用模型
+            {t('让原 AI 把对话总结成交接单格式，粘贴回来即可生成，无需调用模型')}
           </p>
           <SummaryImport
             purpose="handoff"
-            actionLabel="导入并生成交接单"
+            actionLabel={t('导入并生成交接单')}
             error={error}
             onSubmit={(raw) => void handleSummaryImport(raw)}
           />
@@ -361,9 +363,9 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
         {/* 需求 5：选择角色并同步调用其信息 */}
         <Field
-          label="使用角色"
+          label={t('使用角色')}
           htmlFor="handoff-role"
-          hint="选择后，交接单会带上该角色的设定、偏好与术语"
+          hint={t('选择后，交接单会带上该角色的设定、偏好与术语')}
         >
           <div className="relative">
             <select
@@ -372,10 +374,10 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               onChange={(e) => setRoleId(e.target.value)}
               className="input appearance-none pr-9"
             >
-              <option value="">通用模式</option>
+              <option value="">{t('通用模式')}</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name || '未命名角色'}
+                  {r.name || t('未命名角色')}
                 </option>
               ))}
             </select>
@@ -389,12 +391,12 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
             <div className="flex items-center gap-2">
               <IconUser className="h-4 w-4 text-ink-3" />
               <span className="text-sm font-medium text-ink">
-                {selectedRole.name || '未命名角色'}
+                {selectedRole.name || t('未命名角色')}
               </span>
               {selectedRole.distilled ? (
-                <Pill tone="success">已蒸馏</Pill>
+                <Pill tone="success">{t('已蒸馏')}</Pill>
               ) : (
-                <Pill tone="neutral">未蒸馏</Pill>
+                <Pill tone="neutral">{t('未蒸馏')}</Pill>
               )}
             </div>
             {selectedRole.positioning && (
@@ -404,12 +406,12 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
             )}
             {selectedRole.deliverableFormat && (
               <p className="text-xs text-ink-3">
-                交付物格式：{selectedRole.deliverableFormat}
+                {t('交付物格式：{v}', { v: selectedRole.deliverableFormat })}
               </p>
             )}
             {selectedRole.description && (
               <p className="text-xs leading-relaxed text-ink-3">
-                角色说明：{selectedRole.description}
+                {t('角色说明：{v}', { v: selectedRole.description })}
               </p>
             )}
           </div>
@@ -417,14 +419,14 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
         {/* 需求 7：导入对话 + 保留复制粘贴 */}
         <Field
-          label="要交接的对话"
+          label={t('要交接的对话')}
           htmlFor="dialogue-input"
           required
-          extra={`${dialogue.length} 字`}
+          extra={t('{n} 字', { n: dialogue.length })}
           hint={
             dialogue.length > 8000
-              ? '对话较长，生成时可能丢失细节，建议精简后再试'
-              : '可直接粘贴，也可导入文件'
+              ? t('对话较长，生成时可能丢失细节，建议精简后再试')
+              : t('可直接粘贴，也可导入文件')
           }
         >
           <div className="space-y-2">
@@ -453,7 +455,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 onClick={() => fileInputRef.current?.click()}
                 icon={<IconDownload className="h-4 w-4" />}
               >
-                导入对话文件
+                {t('导入对话文件')}
               </Button>
               {dialogue && (
                 <Button
@@ -461,7 +463,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                   size="sm"
                   onClick={() => setDialogue('')}
                 >
-                  清空
+                  {t('清空')}
                 </Button>
               )}
             </div>
@@ -470,7 +472,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
         {/* 需求 6：目标 AI 预设 */}
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="目标 AI" htmlFor="target-ai" hint="选填">
+          <Field label={t('目标AI')} htmlFor="target-ai" hint={t('选填')}>
             <div className="relative">
               <select
                 id="target-ai"
@@ -478,29 +480,29 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 onChange={(e) => setTargetAiChoice(e.target.value)}
                 className="input appearance-none pr-9"
               >
-                <option value="">不指定</option>
-                <optgroup label={REGION_LABEL.domestic}>
+                <option value="">{t('不指定')}</option>
+                <optgroup label={t(REGION_LABEL.domestic)}>
                   {presets.domestic.map((p) => (
                     <option key={p.name} value={p.name}>
-                      {p.name}
+                      {t(p.name)}
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label={REGION_LABEL.overseas}>
+                <optgroup label={t(REGION_LABEL.overseas)}>
                   {presets.overseas.map((p) => (
                     <option key={p.name} value={p.name}>
-                      {p.name}
+                      {t(p.name)}
                     </option>
                   ))}
                 </optgroup>
-                <option value={CUSTOM_TARGET_AI}>其他（手动填写）</option>
+                <option value={CUSTOM_TARGET_AI}>{t('其他（手动填写）')}</option>
               </select>
               <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             </div>
           </Field>
 
           {targetAiChoice === CUSTOM_TARGET_AI && (
-            <Field label="自定义目标 AI" htmlFor="custom-target-ai">
+            <Field label={t('自定义目标 AI')} htmlFor="custom-target-ai">
               <input
                 id="custom-target-ai"
                 type="text"
@@ -511,7 +513,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
             </Field>
           )}
 
-          <Field label="语言" htmlFor="handoff-lang">
+          <Field label={t('语言')} htmlFor="handoff-lang">
             <div className="relative">
               <select
                 id="handoff-lang"
@@ -521,15 +523,15 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 }
                 className="input appearance-none pr-9"
               >
-                <option value="zh">中文</option>
-                <option value="en">英文</option>
-                <option value="both">中英对照</option>
+                <option value="zh">{t('中文')}</option>
+                <option value="en">{t('英文')}</option>
+                <option value="both">{t('中英对照')}</option>
               </select>
               <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             </div>
           </Field>
 
-          <Field label="长度" htmlFor="handoff-tier">
+          <Field label={t('长度')} htmlFor="handoff-tier">
             <div className="relative">
               <select
                 id="handoff-tier"
@@ -537,9 +539,9 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 onChange={(e) => setLengthTier(e.target.value as LengthTier)}
                 className="input appearance-none pr-9"
               >
-                <option value="concise">精简</option>
-                <option value="standard">标准</option>
-                <option value="full">完整</option>
+                <option value="concise">{t('精简')}</option>
+                <option value="standard">{t('标准')}</option>
+                <option value="full">{t('完整')}</option>
               </select>
               <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             </div>
@@ -556,10 +558,10 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
               <IconShield className="h-4 w-4 text-ink-3" />
-              自动脱敏
+              {t('自动脱敏')}
             </span>
             <span className="mt-0.5 block text-xs text-ink-3">
-              交接单里的敏感信息会被替换成占位符
+              {t('交接单里的敏感信息会被替换成占位符')}
             </span>
           </span>
         </label>
@@ -580,7 +582,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
             disabled={!hasModel}
             icon={<IconHandoff className="h-4 w-4" />}
           >
-            {loading ? '生成中' : '生成交接单'}
+            {loading ? t('生成中') : t('生成交接单')}
           </Button>
         </div>
       </Card>
@@ -590,18 +592,24 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <h2 className="text-base font-semibold tracking-tight text-ink">
-                交接单
+                {t('交接单')}
               </h2>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <Pill
                   tone={output.confidence >= 0.75 ? 'success' : 'warning'}
                   dot
                 >
-                  置信度 {(output.confidence * 100).toFixed(0)}%
+                  {t('置信度 {n}%', {
+                    n: (output.confidence * 100).toFixed(0),
+                  })}
                 </Pill>
-                {output.degraded && <Pill tone="danger">已降级</Pill>}
-                {targetAi && <Pill tone="brand">目标：{targetAi}</Pill>}
-                <Pill tone="neutral">耗时 {output.durationMs}ms</Pill>
+                {output.degraded && <Pill tone="danger">{t('已降级')}</Pill>}
+                {targetAi && (
+                  <Pill tone="brand">{t('目标：{v}', { v: targetAi })}</Pill>
+                )}
+                <Pill tone="neutral">
+                  {t('耗时 {n}ms', { n: output.durationMs })}
+                </Pill>
               </div>
             </div>
 
@@ -613,12 +621,12 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                   onChange={(e) =>
                     setExportFormat(e.target.value as ExportFormat)
                   }
-                  aria-label={t('handoff.exportFormat')}
+                  aria-label={t('导出格式')}
                   className="input w-auto appearance-none py-1.5 pl-3 pr-8 text-xs"
                 >
                   {EXPORT_FORMATS.map((f) => (
                     <option key={f.value} value={f.value}>
-                      {t(`handoff.format${f.value.charAt(0).toUpperCase()}${f.value.slice(1)}`)}
+                      {t(f.label)}
                     </option>
                   ))}
                 </select>
@@ -630,36 +638,36 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 onClick={() => void handleExport()}
                 icon={<IconDownload className="h-4 w-4" />}
               >
-                {t('common.export')}
+                {t('导出')}
               </Button>
               <Button
                 size="sm"
                 onClick={handleCopy}
                 icon={<IconCopy className="h-4 w-4" />}
               >
-                {t('common.copy')}
+                {t('复制')}
               </Button>
             </div>
           </div>
 
           <div className="space-y-3">
-            <ResultBlock title="角色设定">
+            <ResultBlock title={t('角色设定')}>
               <dl className="space-y-1.5 text-sm">
                 <div className="flex gap-2">
-                  <dt className="w-16 shrink-0 text-ink-3">角色</dt>
+                  <dt className="w-16 shrink-0 text-ink-3">{t('角色')}</dt>
                   <dd className="text-ink-2">
                     {output.result.roleSetting.roleName}
                   </dd>
                 </div>
                 <div className="flex gap-2">
-                  <dt className="w-16 shrink-0 text-ink-3">定位</dt>
+                  <dt className="w-16 shrink-0 text-ink-3">{t('定位')}</dt>
                   <dd className="text-ink-2">
                     {output.result.roleSetting.positioning}
                   </dd>
                 </div>
                 {output.result.roleSetting.tone && (
                   <div className="flex gap-2">
-                    <dt className="w-16 shrink-0 text-ink-3">语气</dt>
+                    <dt className="w-16 shrink-0 text-ink-3">{t('语气')}</dt>
                     <dd className="text-ink-2">
                       {output.result.roleSetting.tone}
                     </dd>
@@ -667,7 +675,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                 )}
                 {output.result.roleSetting.keyPreferences.length > 0 && (
                   <div className="flex gap-2">
-                    <dt className="w-16 shrink-0 text-ink-3">关键偏好</dt>
+                    <dt className="w-16 shrink-0 text-ink-3">{t('关键偏好')}</dt>
                     <dd className="text-ink-2">
                       {output.result.roleSetting.keyPreferences.join('；')}
                     </dd>
@@ -676,15 +684,15 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               </dl>
             </ResultBlock>
 
-            <ResultBlock title="背景与目标">
+            <ResultBlock title={t('背景与目标')}>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.background}
               </p>
             </ResultBlock>
 
-            <ResultBlock title="已完成事项">
+            <ResultBlock title={t('已完成事项')}>
               {output.result.completed.length === 0 ? (
-                <p className="text-sm text-ink-3">（无）</p>
+                <p className="text-sm text-ink-3">{t('（无）')}</p>
               ) : (
                 <ul className="space-y-1 text-sm text-ink-2">
                   {output.result.completed.map((c, i) => (
@@ -697,24 +705,28 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               )}
             </ResultBlock>
 
-            <ResultBlock title="关键决策与理由">
+            <ResultBlock title={t('关键决策与理由')}>
               {output.result.decisions.length === 0 ? (
-                <p className="text-sm text-ink-3">（无）</p>
+                <p className="text-sm text-ink-3">{t('（无）')}</p>
               ) : (
                 <ul className="space-y-3 text-sm">
                   {output.result.decisions.map((d, i) => (
                     <li key={i}>
-                      <div className="text-ink">决策：{d.decision}</div>
-                      <div className="mt-0.5 text-ink-3">理由：{d.reason}</div>
+                      <div className="text-ink">
+                        {t('决策：{v}', { v: d.decision })}
+                      </div>
+                      <div className="mt-0.5 text-ink-3">
+                        {t('理由：{v}', { v: d.reason })}
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
             </ResultBlock>
 
-            <ResultBlock title="已排除方案">
+            <ResultBlock title={t('已排除方案')}>
               {output.result.rejectedApproaches.length === 0 ? (
-                <p className="text-sm text-ink-3">（无）</p>
+                <p className="text-sm text-ink-3">{t('（无）')}</p>
               ) : (
                 <ul className="space-y-1 text-sm text-ink-2">
                   {output.result.rejectedApproaches.map((r, i) => (
@@ -727,9 +739,9 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               )}
             </ResultBlock>
 
-            <ResultBlock title="待办与下一步">
+            <ResultBlock title={t('待办与下一步')}>
               {output.result.todos.length === 0 ? (
-                <p className="text-sm text-ink-3">（无）</p>
+                <p className="text-sm text-ink-3">{t('（无）')}</p>
               ) : (
                 <ol className="space-y-1 text-sm text-ink-2">
                   {[...output.result.todos]
@@ -744,9 +756,9 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               )}
             </ResultBlock>
 
-            <ResultBlock title="术语附注">
+            <ResultBlock title={t('术语附注')}>
               {output.result.terminologyNote.length === 0 ? (
-                <p className="text-sm text-ink-3">（无）</p>
+                <p className="text-sm text-ink-3">{t('（无）')}</p>
               ) : (
                 <ul className="space-y-1 text-sm text-ink-2">
                   {output.result.terminologyNote.map((t, i) => (
@@ -766,13 +778,16 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
       {!output && !loading && (
         <EmptyState
           icon={<IconHandoff className="h-6 w-6" />}
-          title="还没有交接单"
-          description="粘贴或导入一段对话，叠影会整理成背景文档，包含已完成事项、关键决策、待办与术语对照。"
+          title={t('还没有交接单')}
+          description={t('粘贴或导入一段对话，叠影会整理成背景文档，包含已完成事项、关键决策、待办与术语对照。')}
         />
       )}
 
       {history.length > 0 && (
-        <Section title="历史交接单" description="最近的 10 份，可随时复制内容">
+        <Section
+          title={t('历史交接单')}
+          description={t('最近的 10 份，可随时复制内容')}
+        >
           <div className="space-y-2">
             {history.map((h) => (
               <div
@@ -781,11 +796,11 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               >
                 <div className="min-w-0">
                   <div className="text-sm text-ink-2">
-                    {new Date(h.createdAt).toLocaleString('zh-CN')}
+                    {formatDateTime(h.createdAt, locale)}
                   </div>
                   {h.targetAi && (
                     <div className="mt-0.5 text-xs text-ink-3">
-                      目标：{h.targetAi}
+                      {t('目标：{v}', { v: h.targetAi })}
                     </div>
                   )}
                 </div>
@@ -795,12 +810,12 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
                   onClick={async () => {
                     const row = await db.handoffs.get(h.id)
                     if (!row) return
-                    const r = await copyToClipboard(row.content)
-                    if (r.ok) setToast('已复制')
+                    const r = await copyToClipboard(row.content, locale)
+                    if (r.ok) setToast(t('已复制'))
                   }}
                   icon={<IconCopy className="h-4 w-4" />}
                 >
-                  复制
+                  {t('复制')}
                 </Button>
               </div>
             ))}

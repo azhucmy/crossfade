@@ -6,6 +6,7 @@
  *
  * 解析是宽容的：字段缺失时给默认值，格式不对时给出明确错误。
  */
+import { fixed } from '../../shared/i18n'
 
 import { extractJson } from '../../schemas'
 
@@ -62,8 +63,9 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 /** 解析失败时的统一提示 */
-const PARSE_FAILED =
-  '未能识别出总结内容。请确认粘贴的是 AI 输出的完整 JSON（以 { 开头、} 结尾）'
+const PARSE_FAILED = fixed(
+  '未能识别出总结内容。请确认粘贴的是 AI 输出的完整 JSON（以 { 开头、} 结尾）',
+)
 
 /**
  * 解析角色总结。
@@ -90,7 +92,7 @@ export function parseRoleSummary(raw: string): ParseResult<RoleSummary> {
   if (!hasAny) {
     return {
       ok: false,
-      message: '总结内容里没有角色信息，请检查 AI 的输出是否完整',
+      message: fixed('总结内容里没有角色信息，请检查 AI 的输出是否完整'),
     }
   }
 
@@ -120,7 +122,7 @@ export function parsePreferenceSummary(
   } else {
     return {
       ok: false,
-      message: '总结内容里没有 preferences 字段，请检查 AI 的输出',
+      message: fixed('总结内容里没有 preferences 字段，请检查 AI 的输出'),
     }
   }
 
@@ -149,7 +151,7 @@ export function parsePreferenceSummary(
   if (preferences.length === 0) {
     return {
       ok: false,
-      message: '未从总结内容中提取到任何偏好',
+      message: fixed('未从总结内容中提取到任何偏好'),
     }
   }
 
@@ -215,7 +217,7 @@ export function parseHandoffSummary(raw: string): ParseResult<HandoffSummary> {
   if (!hasAny) {
     return {
       ok: false,
-      message: '总结内容里没有交接单信息，请检查 AI 的输出是否完整',
+      message: fixed('总结内容里没有交接单信息，请检查 AI 的输出是否完整'),
     }
   }
 
