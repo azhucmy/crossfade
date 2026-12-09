@@ -46,24 +46,40 @@ export const PREFERENCE_STRENGTH_MAX = 1
 // roles
 // ---------------------------------------------------------------------------
 
-/** 创建角色所需的字段（其余由工厂补齐） */
-export type RoleInput = Pick<Role, 'name' | 'positioning'> &
-  Partial<Omit<Role, 'id' | 'name' | 'positioning' | 'createdAt' | 'updatedAt'>>
+/**
+ * 创建角色所需的字段（其余由工厂补齐）。
+ *
+ * 改进需求 1.0 · 需求 3：name / positioning / deliverableFormat / description
+ * 均可选择性填写（用户可以只填其中几项），因此这里全部用可选。
+ */
+export interface RoleInput {
+  name?: string
+  positioning?: string
+  description?: string
+  deliverableFormat?: string
+  /** 历史字段，新建表单不再采集，保留以兼容旧调用方 */
+  tone?: string
+  /** 历史字段，新建表单不再采集，保留以兼容旧调用方 */
+  knowledgeScope?: string[]
+  isHidden?: boolean
+}
 
 /**
  * 创建一个角色记录。
  *
  * 本项目不做任何内置角色模板，isBuiltin 恒为 false。
+ * 所有文本字段允许为空（需求 3：用户可以有选择地填写）。
  */
 export function createRole(input: RoleInput): Role {
   const ts = now()
   return {
     id: createId(),
-    name: input.name.trim().slice(0, ROLE_NAME_MAX),
-    positioning: input.positioning.trim(),
+    name: (input.name ?? '').trim().slice(0, ROLE_NAME_MAX),
+    positioning: (input.positioning ?? '').trim(),
     tone: input.tone,
     knowledgeScope: input.knowledgeScope,
-    deliverableFormat: input.deliverableFormat,
+    deliverableFormat: input.deliverableFormat?.trim() || undefined,
+    description: input.description?.trim() || undefined,
     isBuiltin: false,
     isHidden: input.isHidden ?? false,
     createdAt: ts,

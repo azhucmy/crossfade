@@ -249,9 +249,16 @@ export async function runEnhance(input: EnhanceInput): Promise<EnhanceOutput> {
   })
 
   // BR-08.1：术语锁定段附加在系统提示词末尾
-  const systemPrompt = input.terminologyBlock
+  let systemPrompt = input.terminologyBlock
     ? `${systemPromptBase}\n\n${input.terminologyBlock}`
     : systemPromptBase
+
+  // 改进需求 1.0 · 需求 3：
+  // 每次使用该角色做提示词增强时，都把蒸馏得到的角色描述作为补充注入。
+  // 蒸馏文本由用户在角色页触发生成并保存，这里只读取使用。
+  if (input.role?.distilled?.trim()) {
+    systemPrompt = `${systemPrompt}\n\n【角色深度理解】（由角色档案蒸馏得到，请据此把握该角色的特征与要求）\n${input.role.distilled.trim()}`
+  }
 
   let schemaRetries = 0
   let degraded = false

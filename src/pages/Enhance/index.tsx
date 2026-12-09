@@ -217,7 +217,6 @@ export function EnhancePage({ onNavigate }: Props) {
               setEdited(true)
             }}
             rows={5}
-            placeholder="例如：帮我写一份给初中生讲解光合作用的讲义，要有趣一点"
             className="input resize-y leading-relaxed"
           />
         </Field>

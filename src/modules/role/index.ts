@@ -103,6 +103,39 @@ export async function deleteRole(id: string): Promise<void> {
   )
 }
 
+/**
+ * 彻底删除角色（改进需求 1.0 · 需求 1）。
+ *
+ * 与 deleteRole 的区别：deleteRole 是软删除（隐藏，可恢复），
+ * 本函数是用户点「删除」按钮后的一键删除，数据从库中移除，不可恢复。
+ *
+ * 关联的角色偏好、术语、交接单一并删除，避免留下孤儿数据。
+ * 审计日志保留，作为操作留痕。
+ */
+export async function purgeRole(id: string): Promise<void> {
+  const before = await db.roles.get(id)
+  if (!before) return
+
+  // 关联数据一并删除
+  const [prefs, terms, handoffs] = await Promise.all([
+    db.preferences.where('roleId').equals(id).toArray(),
+    db.terminologies.where('roleId').equals(id).toArray(),
+    db.handoffs.where('roleId').equals(id).toArray(),
+  ])
+
+  await Promise.all([
+    ...prefs.map((p) => db.preferences.delete(p.id)),
+    ...terms.map((t) => db.terminologies.delete(t.id)),
+    ...handoffs.map((h) => db.handoffs.delete(h.id)),
+  ])
+
+  await db.roles.delete(id)
+
+  await db.auditLogs.add(
+    createAuditLog('role', id, 'delete', before, null),
+  )
+}
+
 /** 恢复被隐藏的角色 */
 export async function restoreRole(id: string): Promise<void> {
   await updateRole(id, { isHidden: false })

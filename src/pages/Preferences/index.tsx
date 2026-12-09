@@ -248,7 +248,6 @@ export function PreferencesPage() {
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
               maxLength={120}
-              placeholder="如：回答要口语化，避免学术术语"
               className="input flex-1"
             />
             <Button
@@ -449,7 +448,6 @@ export function PreferencesPage() {
               value={dialogue}
               onChange={(e) => setDialogue(e.target.value)}
               rows={5}
-              placeholder="把对话整段粘贴到这里…"
               className="input resize-y leading-relaxed"
             />
           </Field>

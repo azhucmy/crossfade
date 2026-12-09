@@ -243,7 +243,8 @@ export function Layout({ page, onNavigate, children }: Props) {
                   onChange={(e) => setCurrentRoleId(e.target.value || null)}
                   className="input w-full appearance-none py-2 pr-9 text-sm"
                 >
-                  <option value="">通用模式（不套用角色）</option>
+                  {/* 改进需求 1.0 · 需求 8：就叫「通用模式」 */}
+                  <option value="">通用模式</option>
                   {roles.map((role) => (
                     <option key={role.id} value={role.id}>
                       {role.name}

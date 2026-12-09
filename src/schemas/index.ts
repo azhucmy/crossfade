@@ -123,6 +123,30 @@ export const roleSuggestionListSchema = z.array(roleSuggestionSchema)
 export type RoleSuggestion = z.infer<typeof roleSuggestionSchema>
 
 // ---------------------------------------------------------------------------
+// 角色蒸馏结果（改进需求 1.0 · 需求 3）
+// ---------------------------------------------------------------------------
+
+export const distillResultSchema = z.object({
+  /** 蒸馏得到的详细角色描述与理解 */
+  distilled: z.string().min(1, 'distilled 不能为空'),
+})
+
+export type DistillResult = z.infer<typeof distillResultSchema>
+
+// ---------------------------------------------------------------------------
+// 从对话提取的角色信息（改进需求 1.0 · 需求 4）
+// ---------------------------------------------------------------------------
+
+export const extractedRoleSchema = z.object({
+  name: z.string().nullable(),
+  positioning: z.string().nullable(),
+  description: z.string().nullable(),
+  deliverableFormat: z.string().nullable(),
+})
+
+export type ExtractedRole = z.infer<typeof extractedRoleSchema>
+
+// ---------------------------------------------------------------------------
 // 校验辅助
 // ---------------------------------------------------------------------------
 

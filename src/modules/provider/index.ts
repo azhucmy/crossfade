@@ -11,8 +11,18 @@
  * （DeepSeek / Claude 兼容网关 / Ollama）。
  */
 
-/** 调用用途：决定温度、token 上限与超时 */
-export type CallKind = 'enhance' | 'handoff' | 'extract' | 'suggest'
+/**
+ * 调用用途：决定温度、token 上限与超时。
+ *
+ * distill / extractRole 为改进需求 1.0 新增（需求 3、需求 4）。
+ */
+export type CallKind =
+  | 'enhance'
+  | 'handoff'
+  | 'extract'
+  | 'suggest'
+  | 'distill'
+  | 'extractRole'
 
 /** 输出长度档位 */
 export type LengthTier = 'concise' | 'standard' | 'full'
@@ -80,6 +90,8 @@ const TIMEOUT_MS: Record<CallKind, number> = {
   handoff: 25_000,
   extract: 25_000,
   suggest: 15_000,
+  distill: 25_000,
+  extractRole: 25_000,
 }
 
 /** 温度：增强需多样性，交接需稳定 */
@@ -88,6 +100,9 @@ const TEMPERATURE: Record<CallKind, number> = {
   handoff: 0.2,
   extract: 0.2,
   suggest: 0.2,
+  // 蒸馏与提取都需要稳定可复现的结果
+  distill: 0.2,
+  extractRole: 0.2,
 }
 
 /** max_tokens 与长度档位联动（文档 10.1） */
@@ -96,6 +111,8 @@ const MAX_TOKENS: Record<CallKind, Record<LengthTier, number>> = {
   handoff: { concise: 1200, standard: 2000, full: 3500 },
   extract: { concise: 800, standard: 1500, full: 2000 },
   suggest: { concise: 300, standard: 500, full: 800 },
+  distill: { concise: 600, standard: 1000, full: 1500 },
+  extractRole: { concise: 600, standard: 1000, full: 1500 },
 }
 
 /** 网络类错误重试次数（文档 10.1） */

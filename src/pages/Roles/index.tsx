@@ -3,18 +3,25 @@
  *
  * 依据：文档 8.1 角色档案、FR-01 角色档案 CRUD 与复制
  * 用户要求：不做任何预设角色，全部由用户创建
+ *
+ * 改进需求 1.0：
+ * - 需求 1：每条角色提供删除按钮，一键删除
+ * - 需求 2：所有输入框不显示占位提示
+ * - 需求 3：表单改为「角色名 / 角色定位 / 交付物格式 / 角色说明」，全部选填；
+ *           保存后调用 API 蒸馏，蒸馏文本落库，后续增强时自动补充
+ * - 需求 4：提供导入与 AI 对话内容的入口，从中提取有效信息填入表单
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../../app/context'
 import {
   addRole,
-  deleteRole,
   duplicateRole,
   listAllRoles,
-  restoreRole,
+  purgeRole,
   updateRole,
 } from '../../modules/role'
+import { distillRole, extractRoleFromDialogue } from '../../modules/role/distill'
 import type { Role } from '../../shared/types'
 import {
   Alert,
@@ -30,27 +37,44 @@ import {
 } from '../../shared/ui'
 import {
   IconCopy,
+  IconDownload,
   IconEye,
-  IconEyeOff,
   IconPencil,
   IconPlus,
+  IconSparkle,
+  IconTrash,
   IconUser,
 } from '../../shared/icons'
 
 export function RolesPage() {
-  const { refreshRoles, setCurrentRoleId, currentRoleId } = useApp()
+  const { refreshRoles, setCurrentRoleId, currentRoleId, providerConfig, hasModel } =
+    useApp()
+
   const [roles, setRoles] = useState<Role[]>([])
   const [editing, setEditing] = useState<Role | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  // 表单字段
+  // 表单字段（需求 3：四项，全部选填）
   const [name, setName] = useState('')
   const [positioning, setPositioning] = useState('')
-  const [tone, setTone] = useState('')
-  const [knowledgeScope, setKnowledgeScope] = useState('')
   const [deliverableFormat, setDeliverableFormat] = useState('')
+  const [description, setDescription] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+
+  // 蒸馏
+  const [distilling, setDistilling] = useState(false)
+  const [distillError, setDistillError] = useState<string | null>(null)
+
+  // 需求 4：导入对话提取
+  const [showImport, setShowImport] = useState(false)
+  const [dialogue, setDialogue] = useState('')
+  const [extracting, setExtracting] = useState(false)
+  const [extractError, setExtractError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // 需求 1：删除确认
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   const reload = async () => {
     setRoles(await listAllRoles())
@@ -64,10 +88,13 @@ export function RolesPage() {
     setEditing(null)
     setName('')
     setPositioning('')
-    setTone('')
-    setKnowledgeScope('')
     setDeliverableFormat('')
+    setDescription('')
     setFormError(null)
+    setDistillError(null)
+    setShowImport(false)
+    setDialogue('')
+    setExtractError(null)
     setShowForm(true)
   }
 
@@ -75,64 +102,138 @@ export function RolesPage() {
     setEditing(role)
     setName(role.name)
     setPositioning(role.positioning)
-    setTone(role.tone ?? '')
-    setKnowledgeScope((role.knowledgeScope ?? []).join('、'))
     setDeliverableFormat(role.deliverableFormat ?? '')
+    setDescription(role.description ?? '')
     setFormError(null)
+    setDistillError(null)
+    setShowImport(false)
+    setDialogue('')
+    setExtractError(null)
     setShowForm(true)
   }
 
+  /**
+   * 保存角色。
+   * 需求 3：各项均可选择性填写，全部为空时才提示。
+   * 保存后自动触发蒸馏（需求 3：填完后调用 API 蒸馏并保存）。
+   */
   const handleSave = async () => {
-    if (!name.trim()) {
-      setFormError('请填写角色名')
-      return
-    }
-    if (!positioning.trim()) {
-      setFormError('请填写角色定位（一句话说明「我是谁」）')
+    const hasAny =
+      name.trim() ||
+      positioning.trim() ||
+      deliverableFormat.trim() ||
+      description.trim()
+
+    if (!hasAny) {
+      setFormError('请至少填写其中一项')
       return
     }
 
-    const scopeList = knowledgeScope
-      .split(/[、,，;；]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const payload = {
+      name: name.trim().slice(0, 24),
+      positioning: positioning.trim(),
+      deliverableFormat: deliverableFormat.trim() || undefined,
+      description: description.trim() || undefined,
+    }
+
+    let roleId: string
 
     if (editing) {
-      await updateRole(editing.id, {
-        name: name.trim().slice(0, 24),
-        positioning: positioning.trim(),
-        tone: tone.trim() || undefined,
-        knowledgeScope: scopeList.length > 0 ? scopeList : undefined,
-        deliverableFormat: deliverableFormat.trim() || undefined,
-      })
-      setToast('角色已更新')
+      await updateRole(editing.id, payload)
+      roleId = editing.id
     } else {
-      const role = await addRole({
-        name: name.trim().slice(0, 24),
-        positioning: positioning.trim(),
-        tone: tone.trim() || undefined,
-        knowledgeScope: scopeList.length > 0 ? scopeList : undefined,
-        deliverableFormat: deliverableFormat.trim() || undefined,
-      })
+      const role = await addRole(payload)
+      roleId = role.id
       setCurrentRoleId(role.id)
-      setToast('角色已创建并设为当前')
     }
 
     setShowForm(false)
     await reload()
     await refreshRoles()
+
+    // 需求 3：填完后调用 API 蒸馏
+    if (hasModel) {
+      await handleDistill(roleId, true)
+    } else {
+      setToast('角色已保存。未配置模型，暂无法蒸馏')
+    }
   }
 
+  /** 蒸馏角色信息（需求 3） */
+  const handleDistill = async (roleId: string, silent = false) => {
+    setDistilling(true)
+    setDistillError(null)
+    try {
+      const outcome = await distillRole(providerConfig, roleId)
+      if (outcome.ok) {
+        setToast(silent ? '角色已保存并完成蒸馏' : '蒸馏完成')
+        await reload()
+        await refreshRoles()
+      } else {
+        setDistillError(outcome.errorMessage ?? '蒸馏失败')
+        if (silent) setToast('角色已保存，但蒸馏失败')
+      }
+    } catch (e) {
+      setDistillError(e instanceof Error ? e.message : '蒸馏失败')
+    } finally {
+      setDistilling(false)
+    }
+  }
+
+  /** 需求 4：从粘贴的对话中提取 */
+  const handleExtract = async () => {
+    if (!dialogue.trim()) {
+      setExtractError('请先粘贴或导入对话内容')
+      return
+    }
+    if (!hasModel) {
+      setExtractError('尚未配置模型，去设置')
+      return
+    }
+
+    setExtracting(true)
+    setExtractError(null)
+    try {
+      const outcome = await extractRoleFromDialogue(providerConfig, dialogue)
+      if (outcome.ok && outcome.data) {
+        const d = outcome.data
+        // 只覆盖模型给出值的字段，保留用户已填内容
+        if (d.name) setName(d.name.slice(0, 24))
+        if (d.positioning) setPositioning(d.positioning)
+        if (d.description) setDescription(d.description)
+        if (d.deliverableFormat) setDeliverableFormat(d.deliverableFormat)
+
+        const filled = [d.name, d.positioning, d.description, d.deliverableFormat]
+          .filter(Boolean).length
+        setToast(filled > 0 ? `已提取 ${filled} 项信息` : '未从对话中提取到有效信息')
+      } else {
+        setExtractError(outcome.errorMessage ?? '提取失败')
+      }
+    } catch (e) {
+      setExtractError(e instanceof Error ? e.message : '提取失败')
+    } finally {
+      setExtracting(false)
+    }
+  }
+
+  /** 需求 4：从文件导入对话 */
+  const handleFileImport = async (file: File) => {
+    try {
+      const text = await file.text()
+      setDialogue(text)
+      setShowImport(true)
+      setExtractError(null)
+      setToast(`已导入 ${file.name}`)
+    } catch {
+      setExtractError('读取文件失败，请改用复制粘贴')
+    }
+  }
+
+  /** 需求 1：一键删除 */
   const handleDelete = async (role: Role) => {
-    await deleteRole(role.id)
-    setToast(`「${role.name}」已隐藏，关联偏好已归档`)
-    await reload()
-    await refreshRoles()
-  }
-
-  const handleRestore = async (role: Role) => {
-    await restoreRole(role.id)
-    setToast(`「${role.name}」已恢复`)
+    await purgeRole(role.id)
+    setConfirmDeleteId(null)
+    setToast(`「${role.name}」已删除`)
     await reload()
     await refreshRoles()
   }
@@ -145,7 +246,6 @@ export function RolesPage() {
   }
 
   const visibleRoles = roles.filter((r) => !r.isHidden)
-  const hiddenRoles = roles.filter((r) => r.isHidden)
 
   return (
     <PageContainer>
@@ -163,100 +263,157 @@ export function RolesPage() {
 
       {/* 表单 */}
       {showForm && (
-        <Card className="space-y-5 animate-fade-in">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
-              <IconUser className="h-4 w-4" />
+        <Card className="space-y-6 animate-fade-in">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <IconUser className="h-4 w-4" />
+              </div>
+              <h2 className="text-base font-semibold tracking-tight text-ink">
+                {editing ? `编辑「${editing.name || '未命名'}」` : '新建角色'}
+              </h2>
             </div>
-            <h2 className="text-base font-semibold tracking-tight text-ink">
-              {editing ? `编辑「${editing.name}」` : '新建角色'}
-            </h2>
-          </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field
-              label="角色名"
-              htmlFor="role-name"
-              required
-              extra={`${name.length}/24`}
-              error={formError && !name.trim() ? formError : undefined}
+            {/* 需求 4：导入对话入口 */}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowImport((v) => !v)}
+              icon={<IconDownload className="h-4 w-4" />}
             >
-              <input
-                id="role-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={24}
-                placeholder="如：家教老师"
-                className="input"
-              />
-            </Field>
-
-            <Field label="语气" htmlFor="role-tone" hint="选填">
-              <input
-                id="role-tone"
-                type="text"
-                value={tone}
-                onChange={(e) => setTone(e.target.value)}
-                placeholder="如：亲切、口语化、多用比喻"
-                className="input"
-              />
-            </Field>
+              {showImport ? '收起导入' : '从对话导入'}
+            </Button>
           </div>
+
+          {/* 需求 4：导入与 AI 的对话，提取有效信息 */}
+          {showImport && (
+            <div className="space-y-3 rounded-xl border border-line bg-elevated/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium text-ink">
+                  导入与 AI 的对话
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.md,.markdown,.json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) void handleFileImport(file)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  选择文件
+                </Button>
+              </div>
+
+              <Field
+                label="对话内容"
+                htmlFor="role-dialogue"
+                extra={dialogue.length ? `${dialogue.length} 字` : undefined}
+              >
+                <textarea
+                  id="role-dialogue"
+                  value={dialogue}
+                  onChange={(e) => setDialogue(e.target.value)}
+                  rows={6}
+                  className="input resize-y leading-relaxed"
+                />
+              </Field>
+
+              {extractError && <Alert tone="danger">{extractError}</Alert>}
+
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={handleExtract}
+                  loading={extracting}
+                  disabled={!hasModel}
+                  icon={<IconSparkle className="h-4 w-4" />}
+                >
+                  {extracting ? '提取中' : '提取信息填入表单'}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* 需求 3：四项，全部选填 */}
+          <Field
+            label="角色名"
+            htmlFor="role-name"
+            extra={`${name.length}/24`}
+            hint="选填"
+          >
+            <input
+              id="role-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={24}
+              className="input"
+            />
+          </Field>
 
           <Field
             label="角色定位"
             htmlFor="role-positioning"
-            required
-            hint="一句话说明「我是谁」，这段会进入提示词的角色设定段"
-            error={formError && name.trim() ? formError : undefined}
+            hint="选填。一句话说明「我是谁」，会进入提示词的角色设定段"
           >
             <input
               id="role-positioning"
               type="text"
               value={positioning}
               onChange={(e) => setPositioning(e.target.value)}
-              placeholder="如：我是一名教初中科学的家教老师"
               className="input"
             />
           </Field>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field
-              label="知识范围"
-              htmlFor="role-scope"
-              hint="用顿号分隔，用于界定 AI 的回答边界"
-            >
-              <input
-                id="role-scope"
-                type="text"
-                value={knowledgeScope}
-                onChange={(e) => setKnowledgeScope(e.target.value)}
-                placeholder="如：初中物理、初中化学"
-                className="input"
-              />
-            </Field>
+          <Field
+            label="交付物格式"
+            htmlFor="role-format"
+            hint="选填"
+          >
+            <input
+              id="role-format"
+              type="text"
+              value={deliverableFormat}
+              onChange={(e) => setDeliverableFormat(e.target.value)}
+              className="input"
+            />
+          </Field>
 
-            <Field
-              label="交付物格式"
-              htmlFor="role-format"
-              hint="选填"
-            >
-              <input
-                id="role-format"
-                type="text"
-                value={deliverableFormat}
-                onChange={(e) => setDeliverableFormat(e.target.value)}
-                placeholder="如：分点列出，每点配一个生活例子"
-                className="input"
-              />
-            </Field>
-          </div>
+          <Field
+            label="角色说明"
+            htmlFor="role-description"
+            hint="选填。你对这个角色的说明、要求、理解，保存时会被蒸馏成详细的角色描述"
+          >
+            <textarea
+              id="role-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={4}
+              className="input resize-y leading-relaxed"
+            />
+          </Field>
 
           {formError && <Alert tone="danger">{formError}</Alert>}
+          {distillError && <Alert tone="warning">{distillError}</Alert>}
 
-          <div className="flex gap-2 pt-1">
-            <Button onClick={handleSave}>保存</Button>
+          {!hasModel && (
+            <Alert tone="warning">
+              尚未配置模型，保存后无法蒸馏角色信息。
+            </Alert>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={handleSave} loading={distilling}>
+              {editing ? '保存并重新蒸馏' : '保存并蒸馏'}
+            </Button>
             <Button variant="secondary" onClick={() => setShowForm(false)}>
               取消
             </Button>
@@ -284,11 +441,12 @@ export function RolesPage() {
       ) : (
         <Section
           title={`我的角色（${visibleRoles.length}）`}
-          description="点击「设为当前」后，增强页会套用该角色的偏好"
+          description="点击「设为当前」后，增强页会套用该角色的偏好与蒸馏文本"
         >
           <div className="grid gap-3">
             {visibleRoles.map((role) => {
               const isCurrent = role.id === currentRoleId
+              const confirming = confirmDeleteId === role.id
               return (
                 <article
                   key={role.id}
@@ -297,30 +455,49 @@ export function RolesPage() {
                   }`}
                 >
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-semibold tracking-tight text-ink">
-                          {role.name}
+                          {role.name || '未命名角色'}
                         </h3>
                         {isCurrent && (
                           <Pill tone="brand" dot>
                             当前
                           </Pill>
                         )}
+                        {role.distilled ? (
+                          <Pill tone="success">已蒸馏</Pill>
+                        ) : (
+                          <Pill tone="neutral">未蒸馏</Pill>
+                        )}
                       </div>
-                      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
-                        {role.positioning}
-                      </p>
-                      {(role.tone ||
-                        (role.knowledgeScope &&
-                          role.knowledgeScope.length > 0)) && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {role.tone && <Pill tone="neutral">{role.tone}</Pill>}
-                          {role.knowledgeScope?.map((scope) => (
-                            <Pill key={scope} tone="neutral">
-                              {scope}
-                            </Pill>
-                          ))}
+
+                      {role.positioning && (
+                        <p className="text-sm leading-relaxed text-ink-2">
+                          {role.positioning}
+                        </p>
+                      )}
+
+                      {role.deliverableFormat && (
+                        <p className="text-xs text-ink-3">
+                          交付物格式：{role.deliverableFormat}
+                        </p>
+                      )}
+
+                      {role.description && (
+                        <p className="text-xs leading-relaxed text-ink-3">
+                          角色说明：{role.description}
+                        </p>
+                      )}
+
+                      {role.distilled && (
+                        <div className="rounded-lg bg-elevated/60 p-3">
+                          <div className="mb-1 text-xs font-medium uppercase tracking-wider text-ink-3">
+                            蒸馏结果
+                          </div>
+                          <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
+                            {role.distilled}
+                          </p>
                         </div>
                       )}
                     </div>
@@ -352,42 +529,62 @@ export function RolesPage() {
                       >
                         复制
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDelete(role)}
-                        icon={<IconEyeOff className="h-4 w-4" />}
-                      >
-                        隐藏
-                      </Button>
+                      {role.distilled ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDistill(role.id)}
+                          loading={distilling}
+                          icon={<IconSparkle className="h-4 w-4" />}
+                        >
+                          重新蒸馏
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDistill(role.id)}
+                          loading={distilling}
+                          disabled={!hasModel}
+                          icon={<IconSparkle className="h-4 w-4" />}
+                        >
+                          蒸馏
+                        </Button>
+                      )}
+
+                      {/* 需求 1：删除按钮 */}
+                      {confirming ? (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => handleDelete(role)}
+                          >
+                            确认删除
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            取消
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteId(role.id)}
+                          icon={<IconTrash className="h-4 w-4" />}
+                        >
+                          删除
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </article>
               )
             })}
-          </div>
-        </Section>
-      )}
-
-      {/* 已隐藏 */}
-      {hiddenRoles.length > 0 && (
-        <Section title="已隐藏" description="隐藏的角色不会出现在选择器里，可随时恢复">
-          <div className="space-y-2">
-            {hiddenRoles.map((role) => (
-              <div
-                key={role.id}
-                className="flex items-center justify-between rounded-xl border border-line bg-elevated/40 px-4 py-3"
-              >
-                <span className="text-sm text-ink-3">{role.name}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleRestore(role)}
-                >
-                  恢复
-                </Button>
-              </div>
-            ))}
           </div>
         </Section>
       )}

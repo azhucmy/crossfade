@@ -273,7 +273,6 @@ export function SettingsPage() {
                 type="text"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://api.deepseek.com/v1"
                 className="input pl-10 font-mono text-xs"
               />
             </div>
@@ -286,7 +285,6 @@ export function SettingsPage() {
                 type="text"
                 value={modelId}
                 onChange={(e) => setModelId(e.target.value)}
-                placeholder="deepseek-chat"
                 className="input font-mono text-xs"
               />
             </Field>
@@ -297,7 +295,6 @@ export function SettingsPage() {
                 type="text"
                 value={modelName}
                 onChange={(e) => setModelName(e.target.value)}
-                placeholder="DeepSeek Chat"
                 className="input"
               />
             </Field>
@@ -322,7 +319,6 @@ export function SettingsPage() {
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={providerView?.hasKey ? '••••••••' : 'sk-...'}
                 className="input pl-10 font-mono text-xs"
               />
             </div>
@@ -399,7 +395,6 @@ export function SettingsPage() {
                 type="text"
                 value={zh}
                 onChange={(e) => setZh(e.target.value)}
-                placeholder="如：列生成"
                 className="input"
               />
             </Field>
@@ -409,7 +404,6 @@ export function SettingsPage() {
                 type="text"
                 value={en}
                 onChange={(e) => setEn(e.target.value)}
-                placeholder="如：column generation"
                 className="input"
               />
             </Field>
@@ -419,7 +413,6 @@ export function SettingsPage() {
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="如：不要译成 list"
                 className="input"
               />
             </Field>

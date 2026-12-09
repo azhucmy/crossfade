@@ -72,6 +72,10 @@ export type PiiCategory =
  *
  * 说明：本项目不做任何内置角色模板，所有角色均由用户自行创建，
  * 因此 isBuiltin 恒为 false（字段保留以兼容文档 9.2 的定义）。
+ *
+ * 改进需求 1.0 相关：
+ * - description / distilled 为新增字段（需求 3）
+ * - tone / knowledgeScope 保留在类型里以兼容历史数据，但新建表单不再采集
  */
 export interface Role {
   id: string
@@ -79,12 +83,25 @@ export interface Role {
   name: string
   /** 角色定位：一句话说明「我是谁」，进入角色设定段 */
   positioning: string
-  /** 语气描述，如「亲切、口语化」 */
+  /** 语气描述，如「亲切、口语化」。历史字段，新建表单不再采集 */
   tone?: string
-  /** 知识范围，用于界定 AI 的回答边界 */
+  /** 知识范围，用于界定 AI 的回答边界。历史字段，新建表单不再采集 */
   knowledgeScope?: string[]
   /** 交付物格式规范 */
   deliverableFormat?: string
+  /**
+   * 角色说明（需求 3 新增）。
+   * 用户对这个角色的说明、要求、理解，自由填写。
+   */
+  description?: string
+  /**
+   * 蒸馏文本（需求 3 新增）。
+   * 由 AI 对角色各项信息蒸馏得到的详细角色描述与理解，
+   * 保存后每次用该角色做提示词增强时都会作为补充注入。
+   */
+  distilled?: string
+  /** 蒸馏完成时间（毫秒），未蒸馏时为空 */
+  distilledAt?: number
   /** 内置模板标记。本项目恒为 false */
   isBuiltin: boolean
   /** 用户手动隐藏而非删除 */

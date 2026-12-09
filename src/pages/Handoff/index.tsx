@@ -2,9 +2,15 @@
  * 交接单页
  *
  * 依据：文档 8.4 角色感知交接单、12.4 交接单流程、FR-06
+ *
+ * 改进需求 1.0：
+ * - 需求 2：所有输入框不显示占位提示
+ * - 需求 5：可在页面内选择角色，并同步调用该角色的信息
+ * - 需求 6：目标 AI 提供国内外主流备选项
+ * - 需求 7：可导入与 AI 的对话内容，同时保留复制粘贴
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../../app/context'
 import { resolveScope } from '../../modules/role'
 import {
@@ -25,6 +31,12 @@ import {
 import { db } from '../../db/schema'
 import { createHandoff } from '../../db/factory'
 import type { LengthTier } from '../../modules/provider'
+import type { Role } from '../../shared/types'
+import {
+  CUSTOM_TARGET_AI,
+  groupPresetsByRegion,
+  REGION_LABEL,
+} from '../../shared/targetAi'
 import {
   Alert,
   Button,
@@ -44,13 +56,21 @@ import {
   IconDownload,
   IconHandoff,
   IconShield,
+  IconUser,
 } from '../../shared/icons'
 
 export function HandoffPage() {
-  const { currentRole, providerConfig, hasModel } = useApp()
+  const { roles, providerConfig, hasModel } = useApp()
 
   const [dialogue, setDialogue] = useState('')
-  const [targetAi, setTargetAi] = useState('')
+  // 需求 5：页面内独立的角色选择
+  const [roleId, setRoleId] = useState<string>('')
+  const [selectedRole, setSelectedRole] = useState<Role | null>(null)
+
+  // 需求 6：目标 AI 预设 + 自定义
+  const [targetAiChoice, setTargetAiChoice] = useState<string>('')
+  const [customTargetAi, setCustomTargetAi] = useState('')
+
   const [language, setLanguage] = useState<'zh' | 'en' | 'both'>('zh')
   const [lengthTier, setLengthTier] = useState<LengthTier>('standard')
   const [maskPii, setMaskPii] = useState(true)
@@ -64,6 +84,9 @@ export function HandoffPage() {
     Array<{ id: string; createdAt: number; targetAi?: string }>
   >([])
 
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const presets = groupPresetsByRegion()
+
   const loadHistory = async () => {
     const rows = await db.handoffs.toArray()
     setHistory(rows.sort((a, b) => b.createdAt - a.createdAt).slice(0, 10))
@@ -73,12 +96,46 @@ export function HandoffPage() {
     void loadHistory()
   }, [])
 
+  // 需求 5：角色变化时同步读取该角色的完整信息
+  useEffect(() => {
+    if (!roleId) {
+      setSelectedRole(null)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      const role = await db.roles.get(roleId)
+      if (!cancelled) setSelectedRole(role ?? null)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [roleId])
+
+  /** 最终使用的目标 AI 名称 */
+  const targetAi =
+    targetAiChoice === CUSTOM_TARGET_AI
+      ? customTargetAi.trim()
+      : targetAiChoice
+
+  /** 需求 7：从文件导入对话 */
+  const handleFileImport = async (file: File) => {
+    try {
+      const text = await file.text()
+      setDialogue(text)
+      setError(null)
+      setToast(`已导入 ${file.name}（${text.length} 字）`)
+    } catch {
+      setError('读取文件失败，请改用复制粘贴')
+    }
+  }
+
   const handleGenerate = async () => {
     setError(null)
     setOutput(null)
 
     if (!dialogue.trim()) {
-      setError('请先粘贴要交接的对话')
+      setError('请先粘贴或导入要交接的对话')
       return
     }
     if (!hasModel) {
@@ -88,13 +145,13 @@ export function HandoffPage() {
 
     setLoading(true)
     try {
-      // 关键偏好摘要（最多 5 条）
-      const resolution = await resolveScope(currentRole?.id ?? null)
+      // 需求 5：同步调用所选角色的偏好与术语
+      const resolution = await resolveScope(roleId || null)
       const keyPreferences = resolution.effective
         .slice(0, 5)
         .map((e) => e.preference.content)
 
-      const terms = currentRole ? await listTerms(currentRole.id) : []
+      const terms = selectedRole ? await listTerms(selectedRole.id) : []
 
       const sessionMap: SessionMap = new Map()
       const redaction = await redact(dialogue, maskPii, sessionMap)
@@ -102,7 +159,7 @@ export function HandoffPage() {
 
       const result = await runHandoff({
         config: providerConfig,
-        role: currentRole,
+        role: selectedRole,
         redactedDialogue: redaction.text,
         sourceLength: dialogue.length,
         language,
@@ -117,10 +174,10 @@ export function HandoffPage() {
         // 落库（文档 9.1：对话原文不落库，仅落生成结果与元数据）
         await db.handoffs.add(
           createHandoff({
-            roleId: currentRole?.id ?? '',
+            roleId: roleId || '',
             content: handoffToText(result.result),
             sourceLength: dialogue.length,
-            targetAi: targetAi.trim() || undefined,
+            targetAi: targetAi || undefined,
             language,
             lengthTier,
             piiMasked: maskPii,
@@ -165,6 +222,63 @@ export function HandoffPage() {
       />
 
       <Card className="space-y-6">
+        {/* 需求 5：选择角色并同步调用其信息 */}
+        <Field
+          label="使用角色"
+          htmlFor="handoff-role"
+          hint="选择后，交接单会带上该角色的设定、偏好与术语"
+        >
+          <div className="relative">
+            <select
+              id="handoff-role"
+              value={roleId}
+              onChange={(e) => setRoleId(e.target.value)}
+              className="input appearance-none pr-9"
+            >
+              <option value="">通用模式</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name || '未命名角色'}
+                </option>
+              ))}
+            </select>
+            <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+          </div>
+        </Field>
+
+        {/* 需求 5：同步展示所选角色的信息 */}
+        {selectedRole && (
+          <div className="rounded-xl border border-line bg-elevated/40 p-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <IconUser className="h-4 w-4 text-ink-3" />
+              <span className="text-sm font-medium text-ink">
+                {selectedRole.name || '未命名角色'}
+              </span>
+              {selectedRole.distilled ? (
+                <Pill tone="success">已蒸馏</Pill>
+              ) : (
+                <Pill tone="neutral">未蒸馏</Pill>
+              )}
+            </div>
+            {selectedRole.positioning && (
+              <p className="text-xs leading-relaxed text-ink-2">
+                {selectedRole.positioning}
+              </p>
+            )}
+            {selectedRole.deliverableFormat && (
+              <p className="text-xs text-ink-3">
+                交付物格式：{selectedRole.deliverableFormat}
+              </p>
+            )}
+            {selectedRole.description && (
+              <p className="text-xs leading-relaxed text-ink-3">
+                角色说明：{selectedRole.description}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* 需求 7：导入对话 + 保留复制粘贴 */}
         <Field
           label="要交接的对话"
           htmlFor="dialogue-input"
@@ -173,30 +287,92 @@ export function HandoffPage() {
           hint={
             dialogue.length > 8000
               ? '对话较长，生成时可能丢失细节，建议精简后再试'
-              : '把和上一个 AI 的完整对话粘贴到这里'
+              : '可直接粘贴，也可导入文件'
           }
         >
-          <textarea
-            id="dialogue-input"
-            value={dialogue}
-            onChange={(e) => setDialogue(e.target.value)}
-            rows={10}
-            placeholder="把和上一个 AI 的完整对话粘贴到这里…"
-            className="input resize-y leading-relaxed"
-          />
+          <div className="space-y-2">
+            <textarea
+              id="dialogue-input"
+              value={dialogue}
+              onChange={(e) => setDialogue(e.target.value)}
+              rows={10}
+              className="input resize-y leading-relaxed"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,.md,.markdown,.json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void handleFileImport(file)
+                  e.target.value = ''
+                }}
+                className="hidden"
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                icon={<IconDownload className="h-4 w-4" />}
+              >
+                导入对话文件
+              </Button>
+              {dialogue && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDialogue('')}
+                >
+                  清空
+                </Button>
+              )}
+            </div>
+          </div>
         </Field>
 
+        {/* 需求 6：目标 AI 预设 */}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="目标 AI" htmlFor="target-ai" hint="选填">
-            <input
-              id="target-ai"
-              type="text"
-              value={targetAi}
-              onChange={(e) => setTargetAi(e.target.value)}
-              placeholder="如：Claude"
-              className="input"
-            />
+            <div className="relative">
+              <select
+                id="target-ai"
+                value={targetAiChoice}
+                onChange={(e) => setTargetAiChoice(e.target.value)}
+                className="input appearance-none pr-9"
+              >
+                <option value="">不指定</option>
+                <optgroup label={REGION_LABEL.domestic}>
+                  {presets.domestic.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={REGION_LABEL.overseas}>
+                  {presets.overseas.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value={CUSTOM_TARGET_AI}>其他（手动填写）</option>
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            </div>
           </Field>
+
+          {targetAiChoice === CUSTOM_TARGET_AI && (
+            <Field label="自定义目标 AI" htmlFor="custom-target-ai">
+              <input
+                id="custom-target-ai"
+                type="text"
+                value={customTargetAi}
+                onChange={(e) => setCustomTargetAi(e.target.value)}
+                className="input"
+              />
+            </Field>
+          )}
 
           <Field label="语言" htmlFor="handoff-lang">
             <div className="relative">
@@ -287,6 +463,7 @@ export function HandoffPage() {
                   置信度 {(output.confidence * 100).toFixed(0)}%
                 </Pill>
                 {output.degraded && <Pill tone="danger">已降级</Pill>}
+                {targetAi && <Pill tone="brand">目标：{targetAi}</Pill>}
                 <Pill tone="neutral">耗时 {output.durationMs}ms</Pill>
               </div>
             </div>
@@ -435,7 +612,7 @@ export function HandoffPage() {
         <EmptyState
           icon={<IconHandoff className="h-6 w-6" />}
           title="还没有交接单"
-          description="粘贴一段对话，叠影会整理成背景文档，包含已完成事项、关键决策、待办与术语对照。"
+          description="粘贴或导入一段对话，叠影会整理成背景文档，包含已完成事项、关键决策、待办与术语对照。"
         />
       )}
 
