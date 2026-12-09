@@ -34,6 +34,8 @@ import type { LengthTier } from '../../modules/provider'
 import type { Role } from '../../shared/types'
 import type { HandoffDoc } from '../../schemas'
 import { SummaryImport } from '../../shared/SummaryImport'
+import { useI18n } from '../../shared/i18n'
+import { EXPORT_FORMATS, exportAsPdf, exportAsWord, type ExportFormat } from '../../modules/exporter/formats'
 import { parseHandoffSummary } from '../../modules/import/summary'
 import {
   CUSTOM_TARGET_AI,
@@ -62,13 +64,23 @@ import {
   IconUser,
 } from '../../shared/icons'
 
-export function HandoffPage() {
+interface Props {
+  /** 从导入页跳转过来时携带的对话与角色（需求 1.2 用处二） */
+  draft?: { dialogue: string; roleId: string } | null
+  /** draft 已被消费，通知父组件清空 */
+  onDraftConsumed?: () => void
+}
+
+export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
   const { roles, providerConfig, hasModel } = useApp()
+  const { t } = useI18n()
 
   const [dialogue, setDialogue] = useState('')
   // 需求 5：页面内独立的角色选择
   const [roleId, setRoleId] = useState<string>('')
   const [selectedRole, setSelectedRole] = useState<Role | null>(null)
+  // 需求 1.4：导出格式
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('text')
 
   // 需求 6：目标 AI 预设 + 自定义
   const [targetAiChoice, setTargetAiChoice] = useState<string>('')
@@ -98,6 +110,16 @@ export function HandoffPage() {
   useEffect(() => {
     void loadHistory()
   }, [])
+
+  // 需求 1.2 用处二：接收从导入页带过来的对话与角色
+  useEffect(() => {
+    if (!draft) return
+    setDialogue(draft.dialogue)
+    setRoleId(draft.roleId)
+    onDraftConsumed?.()
+    // 只在 draft 变化时执行一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft])
 
   // 需求 5：角色变化时同步读取该角色的完整信息
   useEffect(() => {
@@ -277,14 +299,36 @@ export function HandoffPage() {
     else setError(r.message)
   }
 
-  const handleExport = () => {
+  /**
+   * 需求 1.4：按选定格式导出交接单（文本 / PDF / Word）。
+   */
+  const handleExport = async () => {
     if (!output?.result) return
-    const r = downloadText(
-      handoffToMarkdown(output.result),
-      makeFilename('交接单', 'md'),
-    )
-    if (r.ok) setToast('已导出 Markdown')
-    else setError(r.message)
+    const doc = output.result
+    const base = makeFilename('交接单', 'txt').replace(/\.txt$/, '')
+
+    if (exportFormat === 'text') {
+      const r = downloadText(
+        handoffToMarkdown(doc),
+        `${base}.md`,
+        'text/markdown;charset=utf-8',
+      )
+      if (r.ok) setToast(t('common.export'))
+      else setError(r.message)
+      return
+    }
+
+    if (exportFormat === 'word') {
+      const ok = await exportAsWord(doc, `${base}.docx`)
+      if (ok) setToast(t('common.export'))
+      else setError('Word 导出失败')
+      return
+    }
+
+    // PDF：唤起浏览器打印对话框，用户在其中选「另存为 PDF」
+    const ok = exportAsPdf(doc, base)
+    if (ok) setToast('已打开打印面板，请选择「另存为 PDF」')
+    else setError('无法打开打印面板，请检查浏览器是否拦截了弹出窗口')
   }
 
   const piiSummary = summarizeHits(piiHits)
@@ -561,21 +605,39 @@ export function HandoffPage() {
               </div>
             </div>
 
-            <div className="flex shrink-0 flex-wrap gap-2">
+            {/* 需求 1.4：导出格式选择 + 导出/复制 */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="relative">
+                <select
+                  value={exportFormat}
+                  onChange={(e) =>
+                    setExportFormat(e.target.value as ExportFormat)
+                  }
+                  aria-label={t('handoff.exportFormat')}
+                  className="input w-auto appearance-none py-1.5 pl-3 pr-8 text-xs"
+                >
+                  {EXPORT_FORMATS.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {t(`handoff.format${f.value.charAt(0).toUpperCase()}${f.value.slice(1)}`)}
+                    </option>
+                  ))}
+                </select>
+                <IconChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={handleExport}
+                onClick={() => void handleExport()}
                 icon={<IconDownload className="h-4 w-4" />}
               >
-                导出
+                {t('common.export')}
               </Button>
               <Button
                 size="sm"
                 onClick={handleCopy}
                 icon={<IconCopy className="h-4 w-4" />}
               >
-                复制
+                {t('common.copy')}
               </Button>
             </div>
           </div>

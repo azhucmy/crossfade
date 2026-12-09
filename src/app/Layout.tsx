@@ -8,58 +8,69 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useApp } from './context'
 import { detectCapabilities } from '../shared/capabilities'
 import { useTheme } from '../shared/theme'
+import { useI18n } from '../shared/i18n'
 import { Alert, Pill } from '../shared/ui'
 import {
   IconChevronDown,
+  IconDownload,
   IconHandoff,
   IconMenu,
   IconMoon,
   IconSettings,
-  IconSliders,
   IconSparkle,
   IconSun,
   IconUser,
   IconX,
 } from '../shared/icons'
 
-export type PageKey = 'enhance' | 'roles' | 'preferences' | 'handoff' | 'settings'
+/**
+ * 页面标识。
+ *
+ * 依据《crossfade 改进需求 2.0》需求 1.1，导航调整为五个模块：
+ * 角色档案（首位）→ 导入 → 角色提示词 → 交接单 → 设置
+ *
+ * preferences 不再是独立导航项，已并入角色档案页内。
+ */
+export type PageKey = 'roles' | 'import' | 'enhance' | 'handoff' | 'settings'
 
 interface NavItem {
   key: PageKey
-  label: string
-  desc: string
+  /** 文案键，由 i18n 提供 */
+  labelKey: string
+  descKey: string
   icon: ReactNode
 }
 
+/** 导航顺序：角色档案是框架基础，列为首位 */
 const NAV: NavItem[] = [
   {
-    key: 'enhance',
-    label: '提示词增强',
-    desc: '选角色 → 生成五段结构',
-    icon: <IconSparkle />,
-  },
-  {
     key: 'roles',
-    label: '角色档案',
-    desc: '创建与管理角色',
+    labelKey: 'nav.roles',
+    descKey: 'nav.roles.desc',
     icon: <IconUser />,
   },
   {
-    key: 'preferences',
-    label: '偏好与待审',
-    desc: '偏好管理 + 候选队列',
-    icon: <IconSliders />,
+    key: 'import',
+    labelKey: 'nav.import',
+    descKey: 'nav.import.desc',
+    icon: <IconDownload />,
+  },
+  {
+    key: 'enhance',
+    labelKey: 'nav.enhance',
+    descKey: 'nav.enhance.desc',
+    icon: <IconSparkle />,
   },
   {
     key: 'handoff',
-    label: '交接单',
-    desc: '跨 AI 传递背景',
+    labelKey: 'nav.handoff',
+    descKey: 'nav.handoff.desc',
     icon: <IconHandoff />,
   },
   {
     key: 'settings',
-    label: '设置',
-    desc: '模型配置与数据',
+    labelKey: 'nav.settings',
+    descKey: 'nav.settings.desc',
     icon: <IconSettings />,
   },
 ]
@@ -74,6 +85,7 @@ export function Layout({ page, onNavigate, children }: Props) {
   const { roles, currentRoleId, setCurrentRoleId, hasModel } = useApp()
   const { theme, toggle } = useTheme()
   const caps = detectCapabilities()
+  const { t } = useI18n()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   // 切换页面时自动收起移动端菜单
@@ -119,13 +131,13 @@ export function Layout({ page, onNavigate, children }: Props) {
                 {item.icon}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{item.label}</span>
+                <span className="block text-sm font-medium">{t(item.labelKey)}</span>
                 <span
                   className={`mt-0.5 block truncate text-xs ${
                     active ? 'text-brand/80' : 'text-ink-3'
                   }`}
                 >
-                  {item.desc}
+                  {t(item.descKey)}
                 </span>
               </span>
             </button>
@@ -150,7 +162,7 @@ export function Layout({ page, onNavigate, children }: Props) {
             <Pill tone="warning" dot>
               尚未配置模型
             </Pill>
-            <span className="text-xs text-ink-3 underline">去设置</span>
+            <span className="text-xs text-ink-3 underline">{t('common.goSettings')}</span>
           </button>
         )}
       </div>
@@ -203,7 +215,7 @@ export function Layout({ page, onNavigate, children }: Props) {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                aria-label="关闭菜单"
+                aria-label={t('common.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-elevated hover:text-ink focus-ring"
               >
                 <IconX />
@@ -222,7 +234,7 @@ export function Layout({ page, onNavigate, children }: Props) {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="打开菜单"
+              aria-label={t('common.menu')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-elevated lg:hidden focus-ring"
             >
               <IconMenu />
@@ -244,7 +256,7 @@ export function Layout({ page, onNavigate, children }: Props) {
                   className="input w-full appearance-none py-2 pr-9 text-sm"
                 >
                   {/* 改进需求 1.0 · 需求 8：就叫「通用模式」 */}
-                  <option value="">通用模式</option>
+                  <option value="">{t('common.generalMode')}</option>
                   {roles.map((role) => (
                     <option key={role.id} value={role.id}>
                       {role.name}
@@ -259,7 +271,7 @@ export function Layout({ page, onNavigate, children }: Props) {
             <button
               type="button"
               onClick={toggle}
-              aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+              aria-label={theme === 'dark' ? t('common.toLight') : t('common.toDark')}
               title={theme === 'dark' ? '浅色模式' : '深色模式'}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-elevated hover:text-ink focus-ring"
             >

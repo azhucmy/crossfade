@@ -24,6 +24,7 @@ import {
 import { distillRole, extractRoleFromDialogue } from '../../modules/role/distill'
 import type { Role } from '../../shared/types'
 import { SummaryImport } from '../../shared/SummaryImport'
+import { PreferencesPage } from '../Preferences'
 import { parseRoleSummary } from '../../modules/import/summary'
 import {
   Alert,
@@ -657,6 +658,14 @@ export function RolesPage() {
           </div>
         </Section>
       )}
+
+      {/* 偏好与待审：需求 1.1 后不再是独立导航项，并入角色档案 */}
+      <Section
+        title="偏好与待审"
+        description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
+      >
+        <PreferencesPage embedded />
+      </Section>
 
       <Toast message={toast} onDismiss={() => setToast(null)} />
     </PageContainer>

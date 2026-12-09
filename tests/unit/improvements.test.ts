@@ -292,10 +292,16 @@ describe('需求 6 · 目标 AI 预设', () => {
 // ---------------------------------------------------------------------------
 describe('需求 8 · 通用模式文案', () => {
   it('角色选择器只显示「通用模式」', () => {
-    // 直接读源码确认文案，避免依赖 DOM 渲染
+    // 2.0 改造后文案走 i18n，检查字典而非源码硬编码
     const source = readFileSync('src/app/Layout.tsx', 'utf8')
-    assert.ok(source.includes('>通用模式<'))
+    assert.ok(source.includes("t('common.generalMode')"))
     assert.equal(source.includes('不套用角色'), false)
+
+    // 字典里三语言都必须是「通用模式」的对应说法
+    const dict = readFileSync('src/shared/i18n.tsx', 'utf8')
+    assert.ok(dict.includes("'common.generalMode': '通用模式'"))
+    assert.ok(dict.includes("'common.generalMode': '通用模式'")) // 繁体
+    assert.ok(dict.includes("'common.generalMode': 'General mode'"))
   })
 })
 

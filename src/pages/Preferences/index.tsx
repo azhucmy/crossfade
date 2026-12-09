@@ -4,7 +4,7 @@
  * 依据：文档 8.3 偏好学习、8.7 偏好可见性、FR-02/FR-03/FR-10
  */
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useApp } from '../../app/context'
 import {
   addPreference,
@@ -61,7 +61,12 @@ const STATUS_META: Record<
   archived: { label: '已归档', tone: 'neutral' },
 }
 
-export function PreferencesPage() {
+interface Props {
+  /** 嵌入角色档案页时为 true：不显示页面标题与外层容器 */
+  embedded?: boolean
+}
+
+export function PreferencesPage({ embedded = false }: Props = {}) {
   const { roles, currentRole, providerConfig, hasModel } = useApp()
 
   const [scope, setScope] = useState<'global' | 'role'>('global')
@@ -215,12 +220,17 @@ export function PreferencesPage() {
     await reload()
   }
 
+  // 嵌入模式：外层容器与标题由宿主页面提供
+  const Wrapper = embedded ? Fragment : PageContainer
+
   return (
-    <PageContainer>
-      <PageHeader
-        title="偏好与待审"
-        description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
-      />
+    <Wrapper>
+      {!embedded && (
+        <PageHeader
+          title="偏好与待审"
+          description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
+        />
+      )}
 
       {/* 作用域切换 */}
       <div className="flex flex-wrap items-center gap-3">
@@ -593,6 +603,6 @@ export function PreferencesPage() {
       </Section>
 
       <Toast message={toast} onDismiss={() => setToast(null)} />
-    </PageContainer>
+    </Wrapper>
   )
 }

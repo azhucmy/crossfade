@@ -23,6 +23,7 @@ import {
   updateTerm,
 } from '../../modules/terminology'
 import { db } from '../../db/schema'
+import { LOCALE_OPTIONS, useI18n } from '../../shared/i18n'
 import { downloadText, makeFilename } from '../../modules/exporter'
 import type { Terminology } from '../../shared/types'
 import {
@@ -52,6 +53,7 @@ import {
 
 export function SettingsPage() {
   const { roles, currentRole, refreshProvider, providerView } = useApp()
+  const { locale, setLocale, t } = useI18n()
 
   // 模型配置
   const [presetIndex, setPresetIndex] = useState(0)
@@ -232,9 +234,43 @@ export function SettingsPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="设置"
-        description="模型配置、术语表与本地数据管理。所有数据都只存在这台电脑上。"
+        title={t('settings.title')}
+        description={t('settings.desc')}
       />
+
+      {/* 需求 2：界面语言 */}
+      <Section
+        title={t('settings.language')}
+        description={t('settings.languageHint')}
+      >
+        <Card>
+          <div
+            role="radiogroup"
+            aria-label={t('settings.language')}
+            className="flex flex-wrap gap-2"
+          >
+            {LOCALE_OPTIONS.map((opt) => {
+              const active = locale === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setLocale(opt.value)}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 focus-ring ${
+                    active
+                      ? 'bg-brand text-brand-ink shadow-sm'
+                      : 'border border-line bg-surface text-ink-2 hover:bg-elevated hover:text-ink'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        </Card>
+      </Section>
 
       {/* 模型配置 */}
       <Section
