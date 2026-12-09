@@ -4,7 +4,21 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>叠影 Crossfade</title>
+    <script>
+      // 防闪烁：在渲染前同步应用主题，避免刷新时先白屏再变黑
+      ;(function () {
+        try {
+          var s = localStorage.getItem('crossfade.theme')
+          var d =
+            s === 'dark' ||
+            (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          if (d) document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = d ? 'dark' : 'light'
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

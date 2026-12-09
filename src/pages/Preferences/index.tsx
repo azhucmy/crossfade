@@ -24,6 +24,39 @@ import {
 } from '../../modules/learning'
 import { redact, type SessionMap } from '../../modules/privacy'
 import type { Candidate, Preference } from '../../shared/types'
+import {
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  PageContainer,
+  PageHeader,
+  Pill,
+  Section,
+  Toast,
+} from '../../shared/ui'
+import {
+  IconArrowUp,
+  IconChevronDown,
+  IconInbox,
+  IconPencil,
+  IconPlus,
+  IconSliders,
+  IconSparkle,
+} from '../../shared/icons'
+
+/** 状态 → 展示文案与色调 */
+const STATUS_META: Record<
+  Preference['status'],
+  { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'brand' }
+> = {
+  pending: { label: '待确认', tone: 'warning' },
+  active: { label: '生效中', tone: 'success' },
+  dormant: { label: '休眠', tone: 'neutral' },
+  conflicted: { label: '冲突', tone: 'danger' },
+  archived: { label: '已归档', tone: 'neutral' },
+}
 
 export function PreferencesPage() {
   const { roles, currentRole, providerConfig, hasModel } = useApp()
@@ -42,11 +75,6 @@ export function PreferencesPage() {
   const [extracting, setExtracting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-
-  const showToast = (msg: string) => {
-    setToast(msg)
-    setTimeout(() => setToast(null), 2500)
-  }
 
   const reload = async () => {
     if (scope === 'global') {
@@ -90,7 +118,7 @@ export function PreferencesPage() {
     setNewContent('')
     setNewStrength(0.6)
     setError(null)
-    showToast('偏好已添加')
+    setToast('偏好已添加')
     await reload()
   }
 
@@ -98,7 +126,7 @@ export function PreferencesPage() {
     if (!editingContent.trim()) return
     await rewritePreference(id, editingContent.trim())
     setEditingId(null)
-    showToast('已改写，旧版本保留可回溯')
+    setToast('已改写，旧版本保留可回溯')
     await reload()
   }
 
@@ -129,7 +157,7 @@ export function PreferencesPage() {
       if (!outcome.ok) {
         setError(outcome.errorMessage ?? '抽取失败')
       } else {
-        showToast(`抽取到 ${outcome.candidates.length} 条候选偏好`)
+        setToast(`抽取到 ${outcome.candidates.length} 条候选偏好`)
         setDialogue('')
       }
       await reload()
@@ -146,350 +174,374 @@ export function PreferencesPage() {
       scope,
       scope === 'role' ? selectedRoleId || null : null,
     )
-    showToast('已采纳并写入偏好库')
+    setToast('已采纳并写入偏好库')
     await reload()
   }
 
-  const statusLabel: Record<Preference['status'], string> = {
-    pending: '待确认',
-    active: '生效中',
-    dormant: '休眠',
-    conflicted: '冲突',
-    archived: '已归档',
-  }
-
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">偏好与待审</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名全局偏好。
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="偏好与待审"
+        description="全局偏好对所有角色生效；角色偏好只在对应角色下生效，并覆盖同名的全局偏好。"
+      />
 
       {/* 作用域切换 */}
-      <div className="flex gap-3 items-center">
-        <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-white">
-          <button
-            type="button"
-            onClick={() => setScope('global')}
-            className={`px-4 py-1.5 text-sm rounded-md ${
-              scope === 'global' ? 'bg-slate-900 text-white' : 'text-slate-700'
-            }`}
-          >
-            全局偏好
-          </button>
-          <button
-            type="button"
-            onClick={() => setScope('role')}
-            className={`px-4 py-1.5 text-sm rounded-md ${
-              scope === 'role' ? 'bg-slate-900 text-white' : 'text-slate-700'
-            }`}
-          >
-            角色偏好
-          </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="tablist"
+          aria-label="偏好作用域"
+          className="inline-flex rounded-xl border border-line bg-surface p-1"
+        >
+          {(['global', 'role'] as const).map((key) => {
+            const active = scope === key
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setScope(key)}
+                className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all duration-200 focus-ring ${
+                  active
+                    ? 'bg-brand text-brand-ink shadow-sm'
+                    : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {key === 'global' ? '全局偏好' : '角色偏好'}
+              </button>
+            )
+          })}
         </div>
 
         {scope === 'role' && (
-          <select
-            value={selectedRoleId}
-            onChange={(e) => setSelectedRoleId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-          >
-            <option value="">选择角色…</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative min-w-48">
+            <select
+              value={selectedRoleId}
+              onChange={(e) => setSelectedRoleId(e.target.value)}
+              aria-label="选择角色"
+              className="input appearance-none py-2 pr-9"
+            >
+              <option value="">选择角色…</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+          </div>
         )}
       </div>
 
       {/* 新增偏好 */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="text-sm font-medium text-slate-900">手动添加偏好</h2>
-        <div className="flex gap-2">
+      <Card className="space-y-5">
+        <Field
+          label="手动添加偏好"
+          htmlFor="new-pref"
+          extra={`${newContent.length}/120`}
+          hint="写一条你希望 AI 始终遵守的沟通要求"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="new-pref"
+              type="text"
+              value={newContent}
+              onChange={(e) => setNewContent(e.target.value)}
+              maxLength={120}
+              placeholder="如：回答要口语化，避免学术术语"
+              className="input flex-1"
+            />
+            <Button
+              onClick={handleAdd}
+              icon={<IconPlus className="h-4 w-4" />}
+              className="shrink-0"
+            >
+              添加
+            </Button>
+          </div>
+        </Field>
+
+        <Field
+          label="强度"
+          htmlFor="pref-strength"
+          extra={newStrength.toFixed(2)}
+          hint="强度影响注入优先级，低于 0.3 建议归档"
+        >
           <input
-            type="text"
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-            maxLength={120}
-            placeholder="如：回答要口语化，避免学术术语"
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            onClick={handleAdd}
-            className="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm hover:bg-slate-800 shrink-0"
-          >
-            添加
-          </button>
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="text-xs text-slate-600">强度 {newStrength.toFixed(2)}</label>
-          <input
+            id="pref-strength"
             type="range"
             min={0}
             max={1}
             step={0.05}
             value={newStrength}
             onChange={(e) => setNewStrength(Number(e.target.value))}
-            className="w-48"
+            className="h-2 w-full max-w-xs cursor-pointer appearance-none rounded-full bg-elevated accent-[rgb(var(--accent))]"
           />
-          <span className="text-xs text-slate-400">
-            强度影响注入优先级，低于 0.3 建议归档
-          </span>
-        </div>
-        {error && (
-          <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-      </section>
+        </Field>
+
+        {error && <Alert tone="danger">{error}</Alert>}
+      </Card>
 
       {/* 偏好列表 */}
-      <section className="space-y-2">
-        <h2 className="text-sm font-medium text-slate-900">
-          {scope === 'global' ? '全局偏好' : '角色偏好'}（{prefs.length}）
-        </h2>
-
+      <Section
+        title={`${scope === 'global' ? '全局偏好' : '角色偏好'}（${prefs.length}）`}
+        description="改写会生成新版本并保留旧版，随时可回溯"
+      >
         {prefs.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            还没有偏好
-          </div>
+          <EmptyState
+            icon={<IconSliders className="h-6 w-6" />}
+            title="还没有偏好"
+            description={
+              scope === 'global'
+                ? '全局偏好对所有角色生效。添加第一条，让 AI 记住你的沟通习惯。'
+                : '这个角色还没有专属偏好。角色偏好会覆盖同名的全局偏好。'
+            }
+          />
         ) : (
-          prefs.map((pref) => (
-            <div
-              key={pref.id}
-              className={`rounded-lg border bg-white p-3 ${
-                pref.status === 'archived'
-                  ? 'border-slate-200 opacity-60'
-                  : 'border-slate-200'
-              }`}
-            >
-              {editingId === pref.id ? (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={editingContent}
-                    onChange={(e) => setEditingContent(e.target.value)}
-                    maxLength={120}
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleRewrite(pref.id)}
-                    className="rounded-lg bg-slate-900 text-white px-3 py-1.5 text-sm"
-                  >
-                    保存
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingId(null)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-slate-900">{pref.content}</div>
-                    <div className="flex flex-wrap gap-2 mt-1.5 text-xs text-slate-500">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5">
-                        {pref.source === 'manual' ? '手动' : '学习'}
-                      </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 ${
-                          pref.status === 'active'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {statusLabel[pref.status]}
-                      </span>
-                      <span>强度 {pref.strength.toFixed(2)}</span>
-                      <span>命中 {pref.hitCount} 次</span>
-                      {pref.versionOf && <span>改写自旧版本</span>}
-                    </div>
-                    {pref.evidenceQuote && (
-                      <div className="text-xs text-slate-500 mt-1.5">
-                        依据：「{pref.evidenceQuote}」
+          <div className="space-y-2.5">
+            {prefs.map((pref) => {
+              const meta = STATUS_META[pref.status]
+              const archived = pref.status === 'archived'
+              return (
+                <article
+                  key={pref.id}
+                  className={`card p-4 transition-all duration-200 hover:shadow-soft ${
+                    archived ? 'opacity-60' : ''
+                  }`}
+                >
+                  {editingId === pref.id ? (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={editingContent}
+                        onChange={(e) => setEditingContent(e.target.value)}
+                        maxLength={120}
+                        aria-label="改写偏好内容"
+                        className="input flex-1"
+                      />
+                      <div className="flex shrink-0 gap-2">
+                        <Button size="sm" onClick={() => handleRewrite(pref.id)}>
+                          保存
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setEditingId(null)}
+                        >
+                          取消
+                        </Button>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm leading-relaxed text-ink">
+                          {pref.content}
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <Pill tone={pref.source === 'manual' ? 'neutral' : 'brand'}>
+                            {pref.source === 'manual' ? '手动' : '学习'}
+                          </Pill>
+                          <Pill tone={meta.tone}>{meta.label}</Pill>
+                          <span className="text-xs text-ink-3">
+                            强度 {pref.strength.toFixed(2)}
+                          </span>
+                          <span className="text-xs text-ink-3">
+                            命中 {pref.hitCount} 次
+                          </span>
+                          {pref.versionOf && (
+                            <Pill tone="neutral">改写自旧版本</Pill>
+                          )}
+                        </div>
+                        {pref.evidenceQuote && (
+                          <p className="mt-2 text-xs text-ink-3">
+                            依据：「{pref.evidenceQuote}」
+                          </p>
+                        )}
+                      </div>
 
-                  <div className="flex gap-2 shrink-0 text-sm">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingId(pref.id)
-                        setEditingContent(pref.content)
-                      }}
-                      className="text-slate-600 hover:text-slate-900"
-                    >
-                      改写
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await setPreferenceStrength(
-                          pref.id,
-                          Math.min(pref.strength + 0.05, 1),
-                        )
-                        await reload()
-                      }}
-                      className="text-slate-600 hover:text-slate-900"
-                      title="强度 +0.05"
-                    >
-                      增强
-                    </button>
-                    {pref.status === 'active' ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await setPreferenceStatus(pref.id, 'dormant')
-                          showToast('已停用')
-                          await reload()
-                        }}
-                        className="text-slate-600 hover:text-slate-900"
-                      >
-                        停用
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await setPreferenceStatus(pref.id, 'active')
-                          showToast('已恢复')
-                          await reload()
-                        }}
-                        className="text-slate-600 hover:text-slate-900"
-                      >
-                        恢复
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await deletePreference(pref.id)
-                        showToast('已归档')
-                        await reload()
-                      }}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      归档
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))
+                      <div className="flex shrink-0 flex-wrap gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingId(pref.id)
+                            setEditingContent(pref.content)
+                          }}
+                          icon={<IconPencil className="h-4 w-4" />}
+                        >
+                          改写
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            await setPreferenceStrength(
+                              pref.id,
+                              Math.min(pref.strength + 0.05, 1),
+                            )
+                            await reload()
+                          }}
+                          icon={<IconArrowUp className="h-4 w-4" />}
+                          title="强度 +0.05"
+                        >
+                          增强
+                        </Button>
+                        {pref.status === 'active' ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await setPreferenceStatus(pref.id, 'dormant')
+                              setToast('已停用')
+                              await reload()
+                            }}
+                          >
+                            停用
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await setPreferenceStatus(pref.id, 'active')
+                              setToast('已恢复')
+                              await reload()
+                            }}
+                          >
+                            恢复
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            await deletePreference(pref.id)
+                            setToast('已归档')
+                            await reload()
+                          }}
+                        >
+                          归档
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
         )}
-      </section>
+      </Section>
 
       {/* 从对话中学习 */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <div>
-          <h2 className="text-sm font-medium text-slate-900">从对话中学习偏好</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            粘贴一段你和 AI 的对话，叠影会找出你反复表达的沟通要求，生成候选。
-            候选必须由你确认后才会写入偏好库。
-          </p>
-        </div>
-        <textarea
-          value={dialogue}
-          onChange={(e) => setDialogue(e.target.value)}
-          rows={5}
-          placeholder="把对话整段粘贴到这里…"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        />
-        <button
-          type="button"
-          onClick={handleExtract}
-          disabled={extracting}
-          className="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm hover:bg-slate-800 disabled:opacity-50"
-        >
-          {extracting ? '抽取中…' : '抽取候选偏好'}
-        </button>
-      </section>
+      <Section
+        title="从对话中学习"
+        description="粘贴一段你和 AI 的对话，叠影会找出你反复表达的沟通要求。候选必须由你确认后才会写入偏好库。"
+      >
+        <Card className="space-y-4">
+          <Field
+            label="对话内容"
+            htmlFor="dialogue"
+            extra={dialogue.length ? `${dialogue.length} 字` : undefined}
+          >
+            <textarea
+              id="dialogue"
+              value={dialogue}
+              onChange={(e) => setDialogue(e.target.value)}
+              rows={5}
+              placeholder="把对话整段粘贴到这里…"
+              className="input resize-y leading-relaxed"
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button
+              onClick={handleExtract}
+              loading={extracting}
+              disabled={!hasModel}
+              icon={<IconSparkle className="h-4 w-4" />}
+            >
+              {extracting ? '抽取中' : '抽取候选偏好'}
+            </Button>
+          </div>
+        </Card>
+      </Section>
 
       {/* 待审队列 */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-slate-900">
-            待审队列（{candidates.length}）
-          </h2>
-          {candidates.length === 0 && (
-            <button
-              type="button"
+      <Section
+        title={`待审队列（${candidates.length}）`}
+        description="这些是从对话里识别出的候选，确认后才会成为正式偏好"
+        action={
+          candidates.length === 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={async () => {
                 await clearResolvedCandidates()
-                showToast('已清空历史候选')
+                setToast('已清空历史候选')
                 await reload()
               }}
-              className="text-xs text-slate-500 underline"
             >
-              清空已处理的记录
-            </button>
-          )}
-        </div>
-
+              清空历史
+            </Button>
+          ) : undefined
+        }
+      >
         {candidates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            暂无待审候选
-          </div>
+          <EmptyState
+            icon={<IconInbox className="h-6 w-6" />}
+            title="暂无待审候选"
+            description="粘贴一段对话并抽取后，识别出的候选偏好会出现在这里等待你确认。"
+          />
         ) : (
-          candidates.map((candidate) => (
-            <div
-              key={candidate.id}
-              className="rounded-lg border border-slate-200 bg-white p-4 space-y-2"
-            >
-              <div className="text-sm text-slate-900">{candidate.content}</div>
-              <div className="text-xs text-slate-500 space-y-1">
-                <div>依据：「{candidate.evidenceQuote}」</div>
-                {candidate.evidenceContext && (
-                  <div>上下文：{candidate.evidenceContext}</div>
-                )}
-                <div className="flex gap-3">
-                  <span>出现 {candidate.occurrences} 次</span>
-                  <span>
-                    建议作用域：
-                    {candidate.suggestedScope === 'global' ? '全局' : '角色'}
-                  </span>
+          <div className="space-y-3">
+            {candidates.map((candidate) => (
+              <article key={candidate.id} className="card p-5 space-y-3">
+                <p className="text-sm font-medium leading-relaxed text-ink">
+                  {candidate.content}
+                </p>
+                <dl className="space-y-1.5 text-xs text-ink-3">
+                  <div>
+                    <dt className="inline font-medium text-ink-2">依据：</dt>
+                    <dd className="inline">「{candidate.evidenceQuote}」</dd>
+                  </div>
+                  {candidate.evidenceContext && (
+                    <div>
+                      <dt className="inline font-medium text-ink-2">上下文：</dt>
+                      <dd className="inline">{candidate.evidenceContext}</dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Pill tone="neutral">出现 {candidate.occurrences} 次</Pill>
+                  <Pill
+                    tone={candidate.suggestedScope === 'global' ? 'neutral' : 'brand'}
+                  >
+                    建议{candidate.suggestedScope === 'global' ? '全局' : '角色'}
+                  </Pill>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAccept(candidate)}
-                  className="rounded-lg bg-slate-900 text-white px-3 py-1.5 text-sm hover:bg-slate-800"
-                >
-                  采纳
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await ignoreCandidate(candidate.id)
-                    showToast('已忽略')
-                    await reload()
-                  }}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  忽略
-                </button>
-              </div>
-            </div>
-          ))
+                <div className="flex gap-2 pt-1">
+                  <Button size="sm" onClick={() => handleAccept(candidate)}>
+                    采纳
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={async () => {
+                      await ignoreCandidate(candidate.id)
+                      setToast('已忽略')
+                      await reload()
+                    }}
+                  >
+                    忽略
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
         )}
-      </section>
+      </Section>
 
-      {toast && (
-        <div className="fixed bottom-6 right-6 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm shadow-lg">
-          {toast}
-        </div>
-      )}
-    </div>
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+    </PageContainer>
   )
 }

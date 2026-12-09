@@ -7,13 +7,57 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../../app/context'
 import { resolveScope, recordHit, recordRejection } from '../../modules/role'
-import { assemblePreferences, type AssemblyResult } from '../../modules/retrieval'
-import { redact, summarizeHits, type SessionMap, type PiiHit } from '../../modules/privacy'
-import { runEnhance, markGenerationEdited, type EnhanceOutput } from '../../modules/generation'
-import { listTerms, checkConsistency, applyTerminology, renderTerminologyBlock } from '../../modules/terminology'
-import { enhanceToText, enhanceToMarkdown, copyToClipboard, downloadText, makeFilename } from '../../modules/exporter'
+import {
+  assemblePreferences,
+  type AssemblyResult,
+} from '../../modules/retrieval'
+import {
+  redact,
+  summarizeHits,
+  type SessionMap,
+  type PiiHit,
+} from '../../modules/privacy'
+import {
+  runEnhance,
+  markGenerationEdited,
+  type EnhanceOutput,
+} from '../../modules/generation'
+import {
+  listTerms,
+  checkConsistency,
+  applyTerminology,
+  renderTerminologyBlock,
+} from '../../modules/terminology'
+import {
+  enhanceToText,
+  enhanceToMarkdown,
+  copyToClipboard,
+  downloadText,
+  makeFilename,
+} from '../../modules/exporter'
 import type { LengthTier } from '../../modules/provider'
 import type { Terminology } from '../../shared/types'
+import {
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  PageContainer,
+  PageHeader,
+  Pill,
+  ResultBlock,
+  Toast,
+} from '../../shared/ui'
+import {
+  IconArrowDown,
+  IconChevronDown,
+  IconCopy,
+  IconDownload,
+  IconRefresh,
+  IconShield,
+  IconSparkle,
+} from '../../shared/icons'
 
 interface Props {
   onNavigate: (key: 'settings' | 'roles') => void
@@ -39,18 +83,12 @@ export function EnhancePage({ onNavigate }: Props) {
 
   const sessionMap: SessionMap = useMemo(() => new Map(), [])
 
-  const showToast = (msg: string) => {
-    setToast(msg)
-    setTimeout(() => setToast(null), 2500)
-  }
-
   /** 核心流程：解析 → 装配 → 脱敏 → 生成 */
   const handleGenerate = async () => {
     setError(null)
     setOutput(null)
     setEdited(false)
 
-    // ERR-001 需求为空
     if (!userRequest.trim()) {
       setError('请先描述你的需求')
       return
@@ -107,10 +145,9 @@ export function EnhancePage({ onNavigate }: Props) {
   /** 复制：未编辑即复制 → 记录命中（文档 12.3） */
   const handleCopy = async () => {
     if (!output?.result) return
-    const text = enhanceToText(output.result)
-    const r = await copyToClipboard(text)
+    const r = await copyToClipboard(enhanceToText(output.result))
     if (r.ok) {
-      showToast('已复制到剪贴板')
+      setToast('已复制到剪贴板')
       if (!edited && output.generationId) {
         await markGenerationEdited(output.generationId)
         for (const id of output.injectedIds) {
@@ -124,24 +161,30 @@ export function EnhancePage({ onNavigate }: Props) {
 
   const handleExport = () => {
     if (!output?.result) return
-    const md = enhanceToMarkdown(output.result)
-    const r = downloadText(md, makeFilename('增强提示词', 'md'))
+    const r = downloadText(
+      enhanceToMarkdown(output.result),
+      makeFilename('增强提示词', 'md'),
+    )
     if (!r.ok) setError(r.message)
-    else showToast('已导出 Markdown')
+    else setToast('已导出 Markdown')
   }
 
   /** 一键采用术语表译法（BR-08.4） */
   const handleApplyTerms = () => {
     if (!output?.result) return
     const applied = applyTerminology(enhanceToText(output.result), terms)
-    const r = downloadText(applied.text, makeFilename('增强提示词-术语修正', 'txt'), 'text/plain;charset=utf-8')
-    if (r.ok) showToast(`已替换 ${applied.replacedCount} 处术语并导出`)
+    const r = downloadText(
+      applied.text,
+      makeFilename('增强提示词-术语修正', 'txt'),
+      'text/plain;charset=utf-8',
+    )
+    if (r.ok) setToast(`已替换 ${applied.replacedCount} 处术语并导出`)
   }
 
   /** 拒绝某条偏好（文档 12.3） */
   const handleReject = async (prefId: string) => {
     await recordRejection(prefId)
-    showToast('已记录否决，该偏好强度下降')
+    setToast('已记录否决，该偏好强度下降')
   }
 
   const consistency = output?.result
@@ -151,23 +194,21 @@ export function EnhancePage({ onNavigate }: Props) {
   const piiSummary = summarizeHits(piiHits)
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">提示词增强</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          写一句你的需求，叠影会套用当前角色的偏好，生成结构完整的提示词。
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="提示词增强"
+        description="写一句你的需求，叠影会套用当前角色的偏好，生成结构完整的提示词。"
+      />
 
       {/* 输入区 */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div>
-          <label
-            htmlFor="request"
-            className="block text-sm font-medium text-slate-700 mb-2"
-          >
-            你的需求
-          </label>
+      <Card className="space-y-6">
+        <Field
+          label="你的需求"
+          htmlFor="request"
+          required
+          extra={`${userRequest.length} 字`}
+          hint="写清楚你要 AI 做什么、需要什么形式的结果"
+        >
           <textarea
             id="request"
             value={userRequest}
@@ -177,149 +218,165 @@ export function EnhancePage({ onNavigate }: Props) {
             }}
             rows={5}
             placeholder="例如：帮我写一份给初中生讲解光合作用的讲义，要有趣一点"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+            className="input resize-y leading-relaxed"
           />
-          <div className="text-xs text-slate-500 mt-1">
-            {userRequest.length} 字
-          </div>
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="输出语言" htmlFor="lang">
+            <div className="relative">
+              <select
+                id="lang"
+                value={language}
+                onChange={(e) =>
+                  setLanguage(e.target.value as 'zh' | 'en' | 'both')
+                }
+                className="input appearance-none pr-9"
+              >
+                <option value="zh">中文</option>
+                <option value="en">英文</option>
+                <option value="both">中英对照</option>
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            </div>
+          </Field>
+
+          <Field label="输出长度" htmlFor="tier">
+            <div className="relative">
+              <select
+                id="tier"
+                value={lengthTier}
+                onChange={(e) => setLengthTier(e.target.value as LengthTier)}
+                className="input appearance-none pr-9"
+              >
+                <option value="concise">精简</option>
+                <option value="standard">标准</option>
+                <option value="full">完整</option>
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            </div>
+          </Field>
         </div>
 
-        <div className="flex flex-wrap gap-4 items-end">
-          <div>
-            <label
-              htmlFor="lang"
-              className="block text-xs text-slate-600 mb-1"
-            >
-              输出语言
-            </label>
-            <select
-              id="lang"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as 'zh' | 'en' | 'both')}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="zh">中文</option>
-              <option value="en">英文</option>
-              <option value="both">中英对照</option>
-            </select>
-          </div>
+        {/* 脱敏开关 */}
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-elevated/40 p-3.5 transition-colors hover:bg-elevated/70">
+          <input
+            type="checkbox"
+            checked={maskPii}
+            onChange={(e) => setMaskPii(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[rgb(var(--accent))]"
+          />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+              <IconShield className="h-4 w-4 text-ink-3" />
+              自动脱敏
+            </span>
+            <span className="mt-0.5 block text-xs text-ink-3">
+              手机号、邮箱、身份证等敏感信息会被替换成占位符，不发送给模型
+            </span>
+          </span>
+        </label>
 
-          <div>
-            <label
-              htmlFor="tier"
-              className="block text-xs text-slate-600 mb-1"
-            >
-              输出长度
-            </label>
-            <select
-              id="tier"
-              value={lengthTier}
-              onChange={(e) => setLengthTier(e.target.value as LengthTier)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="concise">精简</option>
-              <option value="standard">标准</option>
-              <option value="full">完整</option>
-            </select>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-slate-700 pb-1.5">
-            <input
-              type="checkbox"
-              checked={maskPii}
-              onChange={(e) => setMaskPii(e.target.checked)}
-              className="rounded"
-            />
-            自动脱敏（手机号、邮箱、身份证等）
-          </label>
-
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={loading}
-            className="ml-auto rounded-lg bg-slate-900 text-white px-5 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
-          >
-            {loading ? '生成中…' : '生成增强提示词'}
-          </button>
-        </div>
+        {error && <Alert tone="danger">{error}</Alert>}
 
         {!hasModel && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">
-            尚未配置模型。
-            <button
-              type="button"
-              onClick={() => onNavigate('settings')}
-              className="underline ml-1"
-            >
-              去设置
-            </button>
-          </div>
+          <Alert
+            tone="warning"
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('settings')}
+              >
+                去设置
+              </Button>
+            }
+          >
+            尚未配置模型，无法生成。
+          </Alert>
         )}
 
-        {error && (
-          <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-      </section>
+        <div className="flex justify-end">
+          <Button
+            onClick={handleGenerate}
+            loading={loading}
+            disabled={!hasModel}
+            icon={<IconSparkle className="h-4 w-4" />}
+          >
+            {loading ? '生成中' : '生成增强提示词'}
+          </Button>
+        </div>
+      </Card>
 
       {/* 注入清单（BR-02.4 可见性） */}
       {assembly && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-medium text-slate-900">
-                本次注入了 {assembly.injected.length} 条偏好
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                累计约 {assembly.totalTokens} token
-                {assembly.droppedNote ? ` · ${assembly.droppedNote}` : ''}
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-ink">
+                  本次注入了 {assembly.injected.length} 条偏好
+                </h2>
+                <Pill tone="neutral">约 {assembly.totalTokens} token</Pill>
+                {assembly.droppedNote && (
+                  <Pill tone="warning">{assembly.droppedNote}</Pill>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-ink-3">
+                注入内容决定了提示词里的「约束与偏好」段
               </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setShowDetail((v) => !v)}
-              className="text-sm text-slate-600 underline"
             >
               {showDetail ? '收起' : '为什么这段提示词长这样'}
-            </button>
+            </Button>
           </div>
 
           {showDetail && (
-            <div className="mt-4 space-y-3 text-sm">
+            <div className="mt-5 space-y-5 border-t border-line pt-5 text-sm">
               <div>
-                <div className="text-xs font-medium text-slate-500 mb-1">
+                <div className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">
                   已注入（按优先级排序）
                 </div>
                 {assembly.injected.length === 0 ? (
-                  <div className="text-slate-500">无</div>
+                  <p className="text-ink-3">无</p>
                 ) : (
-                  <ul className="space-y-1.5">
+                  <ul className="space-y-2">
                     {assembly.injected.map((item) => (
                       <li
                         key={item.preference.id}
-                        className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                        className="flex items-start gap-3 rounded-xl bg-elevated/60 px-3.5 py-2.5"
                       >
-                        <span className="text-xs rounded bg-slate-200 px-1.5 py-0.5 text-slate-700 shrink-0 mt-0.5">
+                        <Pill
+                          tone={
+                            item.preference.scope === 'role'
+                              ? 'brand'
+                              : 'neutral'
+                          }
+                        >
                           {item.preference.scope === 'role' ? '角色' : '全局'}
-                        </span>
-                        <span className="flex-1 text-slate-800">
+                        </Pill>
+                        <span className="min-w-0 flex-1 text-ink-2">
                           {item.preference.content}
                           {item.overrideNote && (
-                            <span className="ml-1 text-xs text-amber-700">
+                            <span className="ml-1.5 text-xs text-amber-600 dark:text-amber-400">
                               （{item.overrideNote}）
                             </span>
                           )}
                         </span>
-                        <span className="text-xs text-slate-500 shrink-0">
+                        <span className="shrink-0 text-xs text-ink-3">
                           强度 {item.preference.strength.toFixed(2)}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleReject(item.preference.id)}
-                          className="text-xs text-slate-500 hover:text-red-600 shrink-0"
+                          className="btn-ghost shrink-0 !px-2 !py-1 text-xs"
                           title="这次不该用它"
                         >
+                          <IconArrowDown className="h-3.5 w-3.5" />
                           否决
                         </button>
                       </li>
@@ -330,12 +387,12 @@ export function EnhancePage({ onNavigate }: Props) {
 
               {assembly.overridden.length > 0 && (
                 <div>
-                  <div className="text-xs font-medium text-amber-700 mb-1">
+                  <div className="mb-2 text-xs font-medium uppercase tracking-wider text-amber-600 dark:text-amber-400">
                     被你的当次表达覆盖
                   </div>
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {assembly.overridden.map((o) => (
-                      <li key={o.preference.id} className="text-amber-800">
+                      <li key={o.preference.id} className="text-ink-2">
                         · {o.note}
                       </li>
                     ))}
@@ -345,12 +402,12 @@ export function EnhancePage({ onNavigate }: Props) {
 
               {assembly.dropped.length > 0 && (
                 <div>
-                  <div className="text-xs font-medium text-slate-500 mb-1">
-                    因注入预算未生效（BR-03.4 不允许静默丢弃）
+                  <div className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-3">
+                    因注入预算未生效
                   </div>
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {assembly.dropped.map((item) => (
-                      <li key={item.preference.id} className="text-slate-600">
+                      <li key={item.preference.id} className="text-ink-3">
                         · {item.preference.content}
                       </li>
                     ))}
@@ -359,170 +416,200 @@ export function EnhancePage({ onNavigate }: Props) {
               )}
 
               {piiSummary && (
-                <div className="text-xs text-slate-500">{piiSummary}</div>
+                <div className="flex items-center gap-2 text-xs text-ink-3">
+                  <IconShield className="h-4 w-4" />
+                  {piiSummary}
+                </div>
               )}
             </div>
           )}
-        </section>
+        </Card>
       )}
 
       {/* 结果区 */}
       {output?.result && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-medium text-slate-900">增强结果</h2>
-              <div className="flex flex-wrap gap-2 mt-2">
-                <span
-                  className={`text-xs rounded px-2 py-0.5 ${
+        <Card className="space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-ink">
+                增强结果
+              </h2>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Pill
+                  tone={
                     output.confidenceLevel === 'normal'
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'success'
                       : output.confidenceLevel === 'warn'
-                        ? 'bg-amber-50 text-amber-700'
-                        : 'bg-red-50 text-red-700'
-                  }`}
+                        ? 'warning'
+                        : 'danger'
+                  }
+                  dot
                 >
                   置信度 {(output.confidence * 100).toFixed(0)}%
-                </span>
-                {output.degraded && (
-                  <span className="text-xs rounded bg-red-50 text-red-700 px-2 py-0.5">
-                    本次生成异常，已降级
-                  </span>
-                )}
+                </Pill>
+                {output.degraded && <Pill tone="danger">已降级</Pill>}
                 {output.schemaRetries > 0 && (
-                  <span className="text-xs rounded bg-slate-100 text-slate-600 px-2 py-0.5">
+                  <Pill tone="neutral">
                     schema 重试 {output.schemaRetries} 次
-                  </span>
+                  </Pill>
                 )}
-                <span className="text-xs rounded bg-slate-100 text-slate-600 px-2 py-0.5">
-                  耗时 {output.durationMs}ms
-                </span>
+                <Pill tone="neutral">耗时 {output.durationMs}ms</Pill>
               </div>
             </div>
 
-            <div className="flex gap-2 shrink-0">
-              <button
-                type="button"
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleExport}
+                icon={<IconDownload className="h-4 w-4" />}
+              >
+                导出
+              </Button>
+              <Button
+                size="sm"
                 onClick={handleCopy}
-                className="rounded-lg bg-slate-900 text-white px-4 py-1.5 text-sm hover:bg-slate-800"
+                icon={<IconCopy className="h-4 w-4" />}
               >
                 复制
-              </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                className="rounded-lg border border-slate-300 px-4 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-              >
-                导出 Markdown
-              </button>
+              </Button>
             </div>
           </div>
 
           {output.confidenceLevel === 'warn' && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">
+            <Alert tone="warning">
               部分要求把握不足，以下是草稿，请确认
-            </div>
+            </Alert>
           )}
           {output.confidenceLevel === 'draft' && (
-            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-              部分要求把握不足，以下是草稿，请确认。建议重新生成或补充需求。
-            </div>
+            <Alert
+              tone="danger"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleGenerate}
+                  icon={<IconRefresh className="h-4 w-4" />}
+                >
+                  重新生成
+                </Button>
+              }
+            >
+              把握不足，建议重新生成或补充需求描述
+            </Alert>
           )}
 
           {/* 五段结构 */}
           <div className="space-y-3">
-            <Block title="一、角色设定">
-              <div className="text-sm text-slate-800 space-y-1">
-                <div>角色：{output.result.roleSetting.roleName}</div>
-                <div>定位：{output.result.roleSetting.positioning}</div>
+            <ResultBlock title="一、角色设定">
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex gap-2">
+                  <dt className="w-12 shrink-0 text-ink-3">角色</dt>
+                  <dd className="text-ink-2">
+                    {output.result.roleSetting.roleName}
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="w-12 shrink-0 text-ink-3">定位</dt>
+                  <dd className="text-ink-2">
+                    {output.result.roleSetting.positioning}
+                  </dd>
+                </div>
                 {output.result.roleSetting.tone && (
-                  <div>语气：{output.result.roleSetting.tone}</div>
+                  <div className="flex gap-2">
+                    <dt className="w-12 shrink-0 text-ink-3">语气</dt>
+                    <dd className="text-ink-2">
+                      {output.result.roleSetting.tone}
+                    </dd>
+                  </div>
                 )}
-              </div>
-            </Block>
+              </dl>
+            </ResultBlock>
 
-            <Block title="二、任务描述">
-              <div className="text-sm text-slate-800 whitespace-pre-wrap">
+            <ResultBlock title="二、任务描述">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.taskDescription}
-              </div>
-            </Block>
+              </p>
+            </ResultBlock>
 
-            <Block title="三、约束与偏好">
+            <ResultBlock title="三、约束与偏好">
               {output.result.constraints.length === 0 ? (
-                <div className="text-sm text-slate-500">无额外要求</div>
+                <p className="text-sm text-ink-3">无额外要求</p>
               ) : (
-                <ul className="space-y-2">
+                <ul className="space-y-2.5">
                   {output.result.constraints.map((c, i) => (
-                    <li key={i} className="text-sm text-slate-800">
-                      <span className="text-slate-400 mr-1">{i + 1}.</span>
-                      {c.content}
-                      <span className="ml-2 text-xs rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
-                        {c.source === 'manual' ? '手动' : '学习'}
-                      </span>
+                    <li key={i} className="text-sm">
+                      <div className="flex items-start gap-2">
+                        <span className="mt-px text-ink-3">{i + 1}.</span>
+                        <span className="min-w-0 flex-1 text-ink-2">
+                          {c.content}
+                        </span>
+                        <Pill tone={c.source === 'manual' ? 'neutral' : 'brand'}>
+                          {c.source === 'manual' ? '手动' : '学习'}
+                        </Pill>
+                      </div>
                       {c.evidence && (
-                        <div className="text-xs text-slate-500 mt-1 pl-4">
+                        <p className="mt-1 pl-5 text-xs text-ink-3">
                           依据：「{c.evidence}」
-                        </div>
+                        </p>
                       )}
                     </li>
                   ))}
                 </ul>
               )}
-            </Block>
+            </ResultBlock>
 
-            <Block title="四、输出格式">
-              <div className="text-sm text-slate-800 whitespace-pre-wrap">
+            <ResultBlock title="四、输出格式">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.outputFormat}
-              </div>
-            </Block>
+              </p>
+            </ResultBlock>
 
-            <Block title="五、预期产出">
-              <div className="text-sm text-slate-800 whitespace-pre-wrap">
+            <ResultBlock title="五、预期产出">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.expectedDeliverable}
-              </div>
-            </Block>
+              </p>
+            </ResultBlock>
           </div>
 
           {/* 术语一致性（BR-08） */}
           {consistency && consistency.inconsistencies.length > 0 && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 space-y-2">
-              <div className="text-sm text-amber-800">
-                译文与术语表不一致，已高亮（一致率{' '}
-                {(consistency.rate * 100).toFixed(0)}%）
+            <Alert
+              tone="warning"
+              action={
+                <Button variant="secondary" size="sm" onClick={handleApplyTerms}>
+                  采用术语表译法
+                </Button>
+              }
+            >
+              <div className="space-y-1.5">
+                <div>
+                  译文与术语表不一致（一致率{' '}
+                  {(consistency.rate * 100).toFixed(0)}%）
+                </div>
+                <ul className="space-y-1 text-xs">
+                  {consistency.inconsistencies.map((inc) => (
+                    <li key={inc.term.id}>
+                      · 「{inc.term.zh}」应译为「{inc.expected}」
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="text-sm text-amber-700 space-y-1">
-                {consistency.inconsistencies.map((inc) => (
-                  <li key={inc.term.id}>
-                    · 「{inc.term.zh}」应译为「{inc.expected}」
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={handleApplyTerms}
-                className="rounded-lg bg-amber-700 text-white px-3 py-1.5 text-sm hover:bg-amber-800"
-              >
-                采用术语表译法并导出
-              </button>
-            </div>
+            </Alert>
           )}
-        </section>
+        </Card>
       )}
 
-      {toast && (
-        <div className="fixed bottom-6 right-6 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm shadow-lg">
-          {toast}
-        </div>
+      {/* 首次使用引导 */}
+      {!output && !loading && (
+        <EmptyState
+          icon={<IconSparkle className="h-6 w-6" />}
+          title="还没有生成结果"
+          description="在上面写下你的需求，叠影会套用当前角色的偏好，生成可直接投入使用的完整提示词。"
+        />
       )}
-    </div>
-  )
-}
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <div className="text-xs font-medium text-slate-500 mb-2">{title}</div>
-      {children}
-    </div>
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+    </PageContainer>
   )
 }

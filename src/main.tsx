@@ -18,19 +18,27 @@ async function bootstrap() {
   if (!dbResult.ok) {
     const reason = String(dbResult.reason).replace(/[<>&"']/g, '')
     root.innerHTML = `
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;background:#f8fafc">
-        <div style="max-width:520px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px">
-          <h1 style="margin:0 0 12px;font-size:18px;color:#0f172a">无法启动：本地数据库不可用</h1>
-          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#475569">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#fafaf9">
+        <div style="max-width:520px;background:#fff;border:1px solid #e7e5e4;border-radius:14px;padding:32px;box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.05),0 8px 16px -4px rgb(0 0 0 / 0.06)">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <div style="width:32px;height:32px;border-radius:8px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                <path d="M12 9v4M12 17h.01"/>
+              </svg>
+            </div>
+            <h1 style="margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em;color:#1c1917">无法启动：本地数据库不可用</h1>
+          </div>
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e">
             叠影需要用浏览器的本地数据库保存角色与偏好，当前浏览器未能打开它。
           </p>
-          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#475569">
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#57534e">
             常见原因：浏览器处于无痕/隐私模式，或浏览器设置里禁用了网站数据。
           </p>
-          <div style="background:#f1f5f9;border-radius:8px;padding:12px;font-size:13px;color:#64748b;word-break:break-all">
+          <div style="background:#f5f5f4;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.5;color:#78716c;word-break:break-all;font-family:ui-monospace,Consolas,monospace">
             技术细节：${reason}
           </div>
-          <p style="margin:16px 0 0;font-size:13px;color:#64748b">
+          <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#78716c">
             建议：用 Chrome 或 Edge 的普通窗口（非无痕模式）打开本文件。
           </p>
         </div>

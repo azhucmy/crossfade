@@ -1,3 +1,180 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   设计 Token
+   浅色：Stone 暖调纸感；深色：Zinc 极客暖黑。
+   所有颜色均避开 #000 / #fff 死黑死白，正文对比度 ≥ 4.5:1（WCAG AA）。
+--------------------------------------------------------------------------- */
+@layer base {
+  :root {
+    --bg-app: 250 250 249; /* Stone-50 */
+    --bg-surface: 255 255 255;
+    --bg-elevated: 245 245 244; /* Stone-100 */
+    --border-subtle: 231 229 228; /* Stone-200 */
+    --border-strong: 214 211 209; /* Stone-300 */
+    --text-primary: 28 25 23; /* Stone-900 · 14:1 */
+    --text-secondary: 87 83 78; /* Stone-600 · 5.8:1 */
+    --text-muted: 120 113 108; /* Stone-500 · 4.6:1 */
+    --accent: 79 70 229; /* Indigo-600 */
+    --accent-ink: 255 255 255;
+    --ring-offset: 250 250 249;
+  }
+
+  .dark {
+    --bg-app: 9 9 11; /* Zinc-950 */
+    --bg-surface: 24 24 27; /* Zinc-900 */
+    --bg-elevated: 39 39 42; /* Zinc-800 */
+    --border-subtle: 255 255 255;
+    --border-strong: 255 255 255;
+    --text-primary: 250 250 250; /* Zinc-50 · 17:1 */
+    --text-secondary: 212 212 216; /* Zinc-300 · 9.2:1 */
+    --text-muted: 161 161 170; /* Zinc-400 · 5.4:1 */
+    --accent: 129 140 248; /* Indigo-400 */
+    --accent-ink: 9 9 11;
+    --ring-offset: 9 9 11;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-app text-ink font-sans;
+    margin: 0;
+    /* 流体基准字号 */
+    font-size: clamp(0.9375rem, 0.9rem + 0.2vw, 1rem);
+    line-height: 1.6;
+  }
+
+  /* 深色模式下半透明边框的默认强度 */
+  .dark .border-line {
+    border-color: rgb(var(--border-subtle) / 0.08);
+  }
+  .dark .border-line-strong {
+    border-color: rgb(var(--border-strong) / 0.16);
+  }
+
+  /* 尊重用户的动效偏好 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   组件层：统一交互状态（Default / Hover / Active / Focus-Visible / Disabled）
+--------------------------------------------------------------------------- */
+@layer components {
+  /* 双层无障碍聚焦环：外环强调色，内环与背景同色留出间隙 */
+  .focus-ring {
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70
+      focus-visible:ring-offset-2 focus-visible:ring-offset-[rgb(var(--ring-offset))];
+  }
+
+  /* 主按钮 */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5
+      text-sm font-medium text-brand-ink bg-brand
+      shadow-sm transition-all duration-200 ease-out
+      hover:brightness-110 hover:shadow-brand hover:-translate-y-px
+      active:translate-y-0 active:scale-[0.98]
+      disabled:bg-elevated disabled:text-ink-3 disabled:shadow-none
+      disabled:pointer-events-none disabled:cursor-not-allowed
+      focus-ring min-h-[40px];
+  }
+
+  /* 次按钮 */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5
+      text-sm font-medium text-ink-2 bg-surface
+      border border-line transition-all duration-200 ease-out
+      hover:bg-elevated hover:text-ink hover:border-line-strong
+      active:scale-[0.98]
+      disabled:opacity-50 disabled:pointer-events-none
+      focus-ring min-h-[40px];
+  }
+
+  /* 幽灵按钮（表格行内操作） */
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5
+      text-sm font-medium text-ink-3 transition-colors duration-150
+      hover:bg-elevated hover:text-ink active:scale-[0.98]
+      disabled:opacity-50 disabled:pointer-events-none focus-ring;
+  }
+
+  /* 危险按钮 */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5
+      text-sm font-medium text-rose-600 dark:text-rose-400
+      bg-rose-500/10 border border-rose-500/20 transition-all duration-200
+      hover:bg-rose-500/15 hover:border-rose-500/30 active:scale-[0.98]
+      disabled:opacity-50 disabled:pointer-events-none focus-ring min-h-[40px];
+  }
+
+  /* 卡片容器 */
+  .card {
+    @apply rounded-card bg-surface border border-line shadow-card
+      transition-shadow duration-200;
+  }
+
+  /* 表单输入 */
+  .input {
+    @apply w-full min-w-0 rounded-xl bg-surface px-3.5 py-2.5 text-sm text-ink
+      border border-line placeholder:text-ink-3/70
+      transition-all duration-200 ease-out
+      hover:border-line-strong
+      focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20
+      disabled:opacity-50 disabled:cursor-not-allowed min-h-[40px];
+  }
+
+  /* 标签 */
+  .field-label {
+    @apply block text-xs font-medium uppercase tracking-wider text-ink-2 mb-2;
+  }
+
+  /* 状态胶囊 */
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5
+      text-xs font-medium border;
+  }
+
+  /* 环境光晕：给平涂背景增加空间纵深 */
+  .ambient-glow {
+    background-image: radial-gradient(
+      ellipse 80% 50% at 50% -10%,
+      rgb(var(--accent) / 0.10),
+      transparent 70%
+    );
+  }
+
+  /* 骨架屏 */
+  .skeleton {
+    @apply rounded-lg bg-elevated animate-pulse;
+  }
+}
+
+/* 细滚动条，避免默认粗滚动条破坏视觉 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--text-muted) / 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--text-muted) / 0.4);
+}

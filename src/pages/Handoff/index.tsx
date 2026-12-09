@@ -7,13 +7,44 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../../app/context'
 import { resolveScope } from '../../modules/role'
-import { redact, summarizeHits, type SessionMap, type PiiHit } from '../../modules/privacy'
+import {
+  redact,
+  summarizeHits,
+  type SessionMap,
+  type PiiHit,
+} from '../../modules/privacy'
 import { runHandoff, type HandoffOutput } from '../../modules/generation'
 import { listTerms } from '../../modules/terminology'
-import { handoffToText, handoffToMarkdown, copyToClipboard, downloadText, makeFilename } from '../../modules/exporter'
+import {
+  handoffToText,
+  handoffToMarkdown,
+  copyToClipboard,
+  downloadText,
+  makeFilename,
+} from '../../modules/exporter'
 import { db } from '../../db/schema'
 import { createHandoff } from '../../db/factory'
 import type { LengthTier } from '../../modules/provider'
+import {
+  Alert,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  PageContainer,
+  PageHeader,
+  Pill,
+  ResultBlock,
+  Section,
+  Toast,
+} from '../../shared/ui'
+import {
+  IconChevronDown,
+  IconCopy,
+  IconDownload,
+  IconHandoff,
+  IconShield,
+} from '../../shared/icons'
 
 export function HandoffPage() {
   const { currentRole, providerConfig, hasModel } = useApp()
@@ -29,12 +60,9 @@ export function HandoffPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [history, setHistory] = useState<Array<{ id: string; createdAt: number; targetAi?: string }>>([])
-
-  const showToast = (msg: string) => {
-    setToast(msg)
-    setTimeout(() => setToast(null), 2500)
-  }
+  const [history, setHistory] = useState<
+    Array<{ id: string; createdAt: number; targetAi?: string }>
+  >([])
 
   const loadHistory = async () => {
     const rows = await db.handoffs.toArray()
@@ -113,7 +141,7 @@ export function HandoffPage() {
   const handleCopy = async () => {
     if (!output?.result) return
     const r = await copyToClipboard(handoffToText(output.result))
-    if (r.ok) showToast('已复制到剪贴板')
+    if (r.ok) setToast('已复制到剪贴板')
     else setError(r.message)
   }
 
@@ -123,285 +151,332 @@ export function HandoffPage() {
       handoffToMarkdown(output.result),
       makeFilename('交接单', 'md'),
     )
-    if (r.ok) showToast('已导出 Markdown')
+    if (r.ok) setToast('已导出 Markdown')
     else setError(r.message)
   }
 
   const piiSummary = summarizeHits(piiHits)
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">交接单</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          把一段对话整理成背景文档，交给下一个 AI，让它接着干而不必从头讲起。
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="交接单"
+        description="把一段对话整理成背景文档，交给下一个 AI，让它接着干而不必从头讲起。"
+      />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            要交接的对话
-          </label>
+      <Card className="space-y-6">
+        <Field
+          label="要交接的对话"
+          htmlFor="dialogue-input"
+          required
+          extra={`${dialogue.length} 字`}
+          hint={
+            dialogue.length > 8000
+              ? '对话较长，生成时可能丢失细节，建议精简后再试'
+              : '把和上一个 AI 的完整对话粘贴到这里'
+          }
+        >
           <textarea
+            id="dialogue-input"
             value={dialogue}
             onChange={(e) => setDialogue(e.target.value)}
             rows={10}
             placeholder="把和上一个 AI 的完整对话粘贴到这里…"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+            className="input resize-y leading-relaxed"
           />
-          <div className="text-xs text-slate-500 mt-1">
-            {dialogue.length} 字
-            {dialogue.length > 8000 && ' · 对话较长，可能丢失细节'}
-          </div>
-        </div>
+        </Field>
 
-        <div className="flex flex-wrap gap-4 items-end">
-          <div>
-            <label className="block text-xs text-slate-600 mb-1">
-              目标 AI（可选）
-            </label>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="目标 AI" htmlFor="target-ai" hint="选填">
             <input
+              id="target-ai"
               type="text"
               value={targetAi}
               onChange={(e) => setTargetAi(e.target.value)}
               placeholder="如：Claude"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="input"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="block text-xs text-slate-600 mb-1">语言</label>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as 'zh' | 'en' | 'both')}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="zh">中文</option>
-              <option value="en">英文</option>
-              <option value="both">中英对照</option>
-            </select>
-          </div>
+          <Field label="语言" htmlFor="handoff-lang">
+            <div className="relative">
+              <select
+                id="handoff-lang"
+                value={language}
+                onChange={(e) =>
+                  setLanguage(e.target.value as 'zh' | 'en' | 'both')
+                }
+                className="input appearance-none pr-9"
+              >
+                <option value="zh">中文</option>
+                <option value="en">英文</option>
+                <option value="both">中英对照</option>
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            </div>
+          </Field>
 
-          <div>
-            <label className="block text-xs text-slate-600 mb-1">长度</label>
-            <select
-              value={lengthTier}
-              onChange={(e) => setLengthTier(e.target.value as LengthTier)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="concise">精简</option>
-              <option value="standard">标准</option>
-              <option value="full">完整</option>
-            </select>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-slate-700 pb-1.5">
-            <input
-              type="checkbox"
-              checked={maskPii}
-              onChange={(e) => setMaskPii(e.target.checked)}
-            />
-            自动脱敏
-          </label>
-
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={loading}
-            className="ml-auto rounded-lg bg-slate-900 text-white px-5 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
-          >
-            {loading ? '生成中…' : '生成交接单'}
-          </button>
+          <Field label="长度" htmlFor="handoff-tier">
+            <div className="relative">
+              <select
+                id="handoff-tier"
+                value={lengthTier}
+                onChange={(e) => setLengthTier(e.target.value as LengthTier)}
+                className="input appearance-none pr-9"
+              >
+                <option value="concise">精简</option>
+                <option value="standard">标准</option>
+                <option value="full">完整</option>
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            </div>
+          </Field>
         </div>
 
-        {piiSummary && (
-          <div className="text-xs text-slate-500">{piiSummary}</div>
-        )}
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-elevated/40 p-3.5 transition-colors hover:bg-elevated/70">
+          <input
+            type="checkbox"
+            checked={maskPii}
+            onChange={(e) => setMaskPii(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[rgb(var(--accent))]"
+          />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+              <IconShield className="h-4 w-4 text-ink-3" />
+              自动脱敏
+            </span>
+            <span className="mt-0.5 block text-xs text-ink-3">
+              交接单里的敏感信息会被替换成占位符
+            </span>
+          </span>
+        </label>
 
-        {error && (
-          <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            {error}
+        {piiSummary && (
+          <div className="flex items-center gap-2 text-xs text-ink-3">
+            <IconShield className="h-4 w-4" />
+            {piiSummary}
           </div>
         )}
-      </section>
+
+        {error && <Alert tone="danger">{error}</Alert>}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={handleGenerate}
+            loading={loading}
+            disabled={!hasModel}
+            icon={<IconHandoff className="h-4 w-4" />}
+          >
+            {loading ? '生成中' : '生成交接单'}
+          </Button>
+        </div>
+      </Card>
 
       {output?.result && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-medium text-slate-900">交接单</h2>
-              <div className="flex gap-2 mt-2">
-                <span className="text-xs rounded bg-slate-100 text-slate-600 px-2 py-0.5">
+        <Card className="space-y-6 animate-fade-in">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-ink">
+                交接单
+              </h2>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Pill
+                  tone={output.confidence >= 0.75 ? 'success' : 'warning'}
+                  dot
+                >
                   置信度 {(output.confidence * 100).toFixed(0)}%
-                </span>
-                {output.degraded && (
-                  <span className="text-xs rounded bg-red-50 text-red-700 px-2 py-0.5">
-                    本次生成异常，已降级
-                  </span>
-                )}
-                <span className="text-xs rounded bg-slate-100 text-slate-600 px-2 py-0.5">
-                  耗时 {output.durationMs}ms
-                </span>
+                </Pill>
+                {output.degraded && <Pill tone="danger">已降级</Pill>}
+                <Pill tone="neutral">耗时 {output.durationMs}ms</Pill>
               </div>
             </div>
 
-            <div className="flex gap-2 shrink-0">
-              <button
-                type="button"
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleExport}
+                icon={<IconDownload className="h-4 w-4" />}
+              >
+                导出
+              </Button>
+              <Button
+                size="sm"
                 onClick={handleCopy}
-                className="rounded-lg bg-slate-900 text-white px-4 py-1.5 text-sm hover:bg-slate-800"
+                icon={<IconCopy className="h-4 w-4" />}
               >
                 复制
-              </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                className="rounded-lg border border-slate-300 px-4 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-              >
-                导出 Markdown
-              </button>
+              </Button>
             </div>
           </div>
 
           <div className="space-y-3">
-            <Block title="角色设定">
-              <div className="text-sm text-slate-800 space-y-1">
-                <div>角色：{output.result.roleSetting.roleName}</div>
-                <div>定位：{output.result.roleSetting.positioning}</div>
+            <ResultBlock title="角色设定">
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex gap-2">
+                  <dt className="w-16 shrink-0 text-ink-3">角色</dt>
+                  <dd className="text-ink-2">
+                    {output.result.roleSetting.roleName}
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="w-16 shrink-0 text-ink-3">定位</dt>
+                  <dd className="text-ink-2">
+                    {output.result.roleSetting.positioning}
+                  </dd>
+                </div>
                 {output.result.roleSetting.tone && (
-                  <div>语气：{output.result.roleSetting.tone}</div>
-                )}
-                {output.result.roleSetting.keyPreferences.length > 0 && (
-                  <div>
-                    关键偏好：
-                    {output.result.roleSetting.keyPreferences.join('；')}
+                  <div className="flex gap-2">
+                    <dt className="w-16 shrink-0 text-ink-3">语气</dt>
+                    <dd className="text-ink-2">
+                      {output.result.roleSetting.tone}
+                    </dd>
                   </div>
                 )}
-              </div>
-            </Block>
+                {output.result.roleSetting.keyPreferences.length > 0 && (
+                  <div className="flex gap-2">
+                    <dt className="w-16 shrink-0 text-ink-3">关键偏好</dt>
+                    <dd className="text-ink-2">
+                      {output.result.roleSetting.keyPreferences.join('；')}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </ResultBlock>
 
-            <Block title="背景与目标">
-              <div className="text-sm text-slate-800 whitespace-pre-wrap">
+            <ResultBlock title="背景与目标">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                 {output.result.background}
-              </div>
-            </Block>
+              </p>
+            </ResultBlock>
 
-            <Block title="已完成事项">
+            <ResultBlock title="已完成事项">
               {output.result.completed.length === 0 ? (
-                <div className="text-sm text-slate-500">（无）</div>
+                <p className="text-sm text-ink-3">（无）</p>
               ) : (
-                <ul className="text-sm text-slate-800 space-y-1">
+                <ul className="space-y-1 text-sm text-ink-2">
                   {output.result.completed.map((c, i) => (
-                    <li key={i}>· {c}</li>
-                  ))}
-                </ul>
-              )}
-            </Block>
-
-            <Block title="关键决策与理由">
-              {output.result.decisions.length === 0 ? (
-                <div className="text-sm text-slate-500">（无）</div>
-              ) : (
-                <ul className="text-sm text-slate-800 space-y-2">
-                  {output.result.decisions.map((d, i) => (
-                    <li key={i}>
-                      <div>决策：{d.decision}</div>
-                      <div className="text-slate-600">理由：{d.reason}</div>
+                    <li key={i} className="flex gap-2">
+                      <span className="text-ink-3">·</span>
+                      <span>{c}</span>
                     </li>
                   ))}
                 </ul>
               )}
-            </Block>
+            </ResultBlock>
 
-            <Block title="已排除方案">
-              {output.result.rejectedApproaches.length === 0 ? (
-                <div className="text-sm text-slate-500">（无）</div>
+            <ResultBlock title="关键决策与理由">
+              {output.result.decisions.length === 0 ? (
+                <p className="text-sm text-ink-3">（无）</p>
               ) : (
-                <ul className="text-sm text-slate-800 space-y-1">
-                  {output.result.rejectedApproaches.map((r, i) => (
-                    <li key={i}>· {r}</li>
+                <ul className="space-y-3 text-sm">
+                  {output.result.decisions.map((d, i) => (
+                    <li key={i}>
+                      <div className="text-ink">决策：{d.decision}</div>
+                      <div className="mt-0.5 text-ink-3">理由：{d.reason}</div>
+                    </li>
                   ))}
                 </ul>
               )}
-            </Block>
+            </ResultBlock>
 
-            <Block title="待办与下一步">
-              {output.result.todos.length === 0 ? (
-                <div className="text-sm text-slate-500">（无）</div>
+            <ResultBlock title="已排除方案">
+              {output.result.rejectedApproaches.length === 0 ? (
+                <p className="text-sm text-ink-3">（无）</p>
               ) : (
-                <ol className="text-sm text-slate-800 space-y-1">
+                <ul className="space-y-1 text-sm text-ink-2">
+                  {output.result.rejectedApproaches.map((r, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="text-ink-3">·</span>
+                      <span>{r}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ResultBlock>
+
+            <ResultBlock title="待办与下一步">
+              {output.result.todos.length === 0 ? (
+                <p className="text-sm text-ink-3">（无）</p>
+              ) : (
+                <ol className="space-y-1 text-sm text-ink-2">
                   {[...output.result.todos]
                     .sort((a, b) => a.order - b.order)
                     .map((t, i) => (
-                      <li key={i}>
-                        {t.order}. {t.task}
+                      <li key={i} className="flex gap-2">
+                        <span className="text-ink-3">{t.order}.</span>
+                        <span>{t.task}</span>
                       </li>
                     ))}
                 </ol>
               )}
-            </Block>
+            </ResultBlock>
 
-            <Block title="术语附注">
+            <ResultBlock title="术语附注">
               {output.result.terminologyNote.length === 0 ? (
-                <div className="text-sm text-slate-500">（无）</div>
+                <p className="text-sm text-ink-3">（无）</p>
               ) : (
-                <ul className="text-sm text-slate-800 space-y-1">
+                <ul className="space-y-1 text-sm text-ink-2">
                   {output.result.terminologyNote.map((t, i) => (
-                    <li key={i}>
-                      · {t.zh} → {t.en}
+                    <li key={i} className="flex items-center gap-2">
+                      <span>{t.zh}</span>
+                      <span className="text-ink-3">→</span>
+                      <span>{t.en}</span>
                     </li>
                   ))}
                 </ul>
               )}
-            </Block>
+            </ResultBlock>
           </div>
-        </section>
+        </Card>
+      )}
+
+      {!output && !loading && (
+        <EmptyState
+          icon={<IconHandoff className="h-6 w-6" />}
+          title="还没有交接单"
+          description="粘贴一段对话，叠影会整理成背景文档，包含已完成事项、关键决策、待办与术语对照。"
+        />
       )}
 
       {history.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-medium text-slate-900">历史交接单</h2>
-          {history.map((h) => (
-            <div
-              key={h.id}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-3 flex items-center justify-between text-sm"
-            >
-              <span className="text-slate-700">
-                {new Date(h.createdAt).toLocaleString('zh-CN')}
-                {h.targetAi ? ` → ${h.targetAi}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  const row = await db.handoffs.get(h.id)
-                  if (!row) return
-                  const r = await copyToClipboard(row.content)
-                  if (r.ok) showToast('已复制')
-                }}
-                className="text-slate-600 hover:text-slate-900"
+        <Section title="历史交接单" description="最近的 10 份，可随时复制内容">
+          <div className="space-y-2">
+            {history.map((h) => (
+              <div
+                key={h.id}
+                className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3"
               >
-                复制内容
-              </button>
-            </div>
-          ))}
-        </section>
+                <div className="min-w-0">
+                  <div className="text-sm text-ink-2">
+                    {new Date(h.createdAt).toLocaleString('zh-CN')}
+                  </div>
+                  {h.targetAi && (
+                    <div className="mt-0.5 text-xs text-ink-3">
+                      目标：{h.targetAi}
+                    </div>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    const row = await db.handoffs.get(h.id)
+                    if (!row) return
+                    const r = await copyToClipboard(row.content)
+                    if (r.ok) setToast('已复制')
+                  }}
+                  icon={<IconCopy className="h-4 w-4" />}
+                >
+                  复制
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Section>
       )}
 
-      {toast && (
-        <div className="fixed bottom-6 right-6 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm shadow-lg">
-          {toast}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <div className="text-xs font-medium text-slate-500 mb-2">{title}</div>
-      {children}
-    </div>
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+    </PageContainer>
   )
 }
