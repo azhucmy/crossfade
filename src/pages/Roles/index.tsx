@@ -23,7 +23,8 @@ import {
 } from '../../modules/role'
 import { distillRole, extractRoleFromDialogue } from '../../modules/role/distill'
 import type { Role } from '../../shared/types'
-import { ShareLinkImport } from '../../shared/ShareLinkImport'
+import { SummaryImport } from '../../shared/SummaryImport'
+import { parseRoleSummary } from '../../modules/import/summary'
 import {
   Alert,
   Button,
@@ -69,6 +70,7 @@ export function RolesPage() {
 
   // 需求 4 + 分享链接适配：导入对话提取
   const [showImport, setShowImport] = useState(false)
+  const [dialogue, setDialogue] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [extractError, setExtractError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -236,6 +238,33 @@ export function RolesPage() {
     }
   }
 
+  /**
+   * 总结产物导入：解析原 AI 输出的角色 JSON，填入表单。
+   *
+   * 与 handleExtract 的区别：这里不再调用模型，直接用原 AI 总结好的结果，
+   * 因此不需要配置模型。
+   */
+  const handleSummaryImport = (raw: string) => {
+    setExtractError(null)
+
+    const parsed = parseRoleSummary(raw)
+    if (!parsed.ok) {
+      setExtractError(parsed.message)
+      return
+    }
+
+    const d = parsed.data
+    // 只覆盖有值的字段，保留用户已填内容
+    if (d.name) setName(d.name.slice(0, 24))
+    if (d.positioning) setPositioning(d.positioning)
+    if (d.description) setDescription(d.description)
+    if (d.deliverableFormat) setDeliverableFormat(d.deliverableFormat)
+
+    const filled = [d.name, d.positioning, d.description, d.deliverableFormat]
+      .filter(Boolean).length
+    setToast(`已从总结导入 ${filled} 项信息`)
+  }
+
   /** 需求 1：一键删除 */
   const handleDelete = async (role: Role) => {
     await purgeRole(role.id)
@@ -292,42 +321,71 @@ export function RolesPage() {
             </Button>
           </div>
 
-          {/* 需求 4 + 分享链接适配：导入与 AI 的对话，提取有效信息 */}
+          {/* 导入区：总结产物导入（主推）+ 对话原文提取（备选） */}
           {showImport && (
             <div className="space-y-3">
-              {/* 分享链接导入（识别平台 + 引导粘贴） */}
-              <ShareLinkImport
-                idPrefix="role"
-                actionLabel="提取信息填入表单"
-                loading={extracting}
-                disabled={!hasModel}
+              {/* 主推：让原 AI 总结后导入，不依赖模型配置 */}
+              <SummaryImport
+                purpose="role"
+                actionLabel="导入到表单"
                 error={extractError}
-                onExtract={(text) => void handleExtract(text)}
+                onSubmit={handleSummaryImport}
               />
 
-              {/* 文件导入 */}
-              <div className="flex flex-wrap items-center gap-2 px-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".txt,.md,.markdown,.json"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) void handleFileImport(file)
-                    e.target.value = ''
-                  }}
-                  className="hidden"
-                />
-                <span className="text-xs text-ink-3">或者</span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  icon={<IconDownload className="h-4 w-4" />}
-                >
-                  从文件导入对话
-                </Button>
-              </div>
+              {/* 备选：粘贴或导入对话原文，调用模型提取 */}
+              <details className="rounded-xl border border-line bg-surface">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:text-ink">
+                  或者：粘贴对话原文，让叠影自己提取
+                </summary>
+                <div className="space-y-3 border-t border-line p-4">
+                  <Field
+                    label="对话内容"
+                    htmlFor="role-dialogue"
+                    hint="把和 AI 的对话整段粘贴到这里，叠影会调用模型提取角色信息"
+                  >
+                    <textarea
+                      id="role-dialogue"
+                      value={dialogue}
+                      onChange={(e) => setDialogue(e.target.value)}
+                      rows={6}
+                      className="input resize-y leading-relaxed"
+                    />
+                  </Field>
+
+                  {extractError && <Alert tone="danger">{extractError}</Alert>}
+
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".txt,.md,.markdown,.json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) void handleFileImport(file)
+                        e.target.value = ''
+                      }}
+                      className="hidden"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                      icon={<IconDownload className="h-4 w-4" />}
+                    >
+                      从文件导入
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => void handleExtract(dialogue)}
+                      loading={extracting}
+                      disabled={!hasModel}
+                      icon={<IconSparkle className="h-4 w-4" />}
+                    >
+                      {extracting ? '提取中' : '提取信息'}
+                    </Button>
+                  </div>
+                </div>
+              </details>
             </div>
           )}
 

@@ -32,6 +32,9 @@ import { db } from '../../db/schema'
 import { createHandoff } from '../../db/factory'
 import type { LengthTier } from '../../modules/provider'
 import type { Role } from '../../shared/types'
+import type { HandoffDoc } from '../../schemas'
+import { SummaryImport } from '../../shared/SummaryImport'
+import { parseHandoffSummary } from '../../modules/import/summary'
 import {
   CUSTOM_TARGET_AI,
   groupPresetsByRegion,
@@ -195,6 +198,78 @@ export function HandoffPage() {
     }
   }
 
+  /**
+   * 总结产物导入：解析原 AI 输出的交接单 JSON，直接生成交接单。
+   *
+   * 不调用模型，因此不需要配置模型。
+   * 角色设定从当前所选角色补全。
+   */
+  const handleSummaryImport = async (raw: string) => {
+    setError(null)
+
+    const parsed = parseHandoffSummary(raw)
+    if (!parsed.ok) {
+      setError(parsed.message)
+      return
+    }
+
+    const d = parsed.data
+
+    // 从所选角色补全角色设定段
+    let keyPreferences: string[] = []
+    if (roleId) {
+      const resolution = await resolveScope(roleId)
+      keyPreferences = resolution.effective
+        .slice(0, 5)
+        .map((e) => e.preference.content)
+    }
+
+    const result: HandoffDoc = {
+      roleSetting: {
+        roleName: selectedRole?.name || '通用模式',
+        positioning: selectedRole?.positioning || '未选择角色',
+        tone: null,
+        keyPreferences,
+      },
+      background: d.background,
+      completed: d.completed,
+      decisions: d.decisions,
+      rejectedApproaches: d.rejectedApproaches,
+      todos: d.todos,
+      terminologyNote: d.terminologyNote,
+      confidence: 0.9,
+    }
+
+    setOutput({
+      ok: true,
+      result,
+      errorCode: null,
+      errorMessage: null,
+      confidence: 0.9,
+      degraded: false,
+      schemaRetries: 0,
+      durationMs: 0,
+      generationId: null,
+    })
+
+    // 落库（对话原文不落库，只存生成结果）
+    await db.handoffs.add(
+      createHandoff({
+        roleId: roleId || '',
+        content: handoffToText(result),
+        sourceLength: raw.length,
+        targetAi: targetAi || undefined,
+        language,
+        lengthTier,
+        piiMasked: true,
+        generationId: null,
+      }),
+    )
+    await loadHistory()
+
+    setToast('已从总结导入交接单')
+  }
+
   const handleCopy = async () => {
     if (!output?.result) return
     const r = await copyToClipboard(handoffToText(output.result))
@@ -222,6 +297,24 @@ export function HandoffPage() {
       />
 
       <Card className="space-y-6">
+        {/* 总结产物导入（主推）：让原 AI 总结对话后导入，不依赖模型配置 */}
+        <div className="space-y-2">
+          <div className="text-sm font-medium text-ink">
+            从总结导入（推荐）
+          </div>
+          <p className="text-xs text-ink-3">
+            让原 AI 把对话总结成交接单格式，粘贴回来即可生成，无需调用模型
+          </p>
+          <SummaryImport
+            purpose="handoff"
+            actionLabel="导入并生成交接单"
+            error={error}
+            onSubmit={(raw) => void handleSummaryImport(raw)}
+          />
+        </div>
+
+        <div className="h-px bg-line" />
+
         {/* 需求 5：选择角色并同步调用其信息 */}
         <Field
           label="使用角色"

@@ -136,6 +136,58 @@ export async function listPendingCandidates(): Promise<Candidate[]> {
 }
 
 /**
+ * 从总结产物直接写入候选队列。
+ *
+ * 与 extractCandidates 的区别：不调用模型，直接用原 AI 总结好的结果。
+ * 因此不需要配置模型。
+ *
+ * 安全约束不变（BR-10）：只写 candidates 表，绝不直接写 preferences，
+ * 必须由用户确认后才入库。
+ *
+ * @param items 解析出的偏好条目
+ * @param roleId 归属角色 id，null 表示全局
+ * @param existingPreferences 现有偏好，用于去重
+ * @returns 实际新增的候选
+ */
+export async function importCandidates(
+  items: Array<{ content: string; evidenceQuote: string; occurrences: number }>,
+  roleId: string | null,
+  existingPreferences: Preference[],
+): Promise<Candidate[]> {
+  const existingKeys = new Set(
+    existingPreferences.map((p) => normalizeKey(p.content)),
+  )
+  const pending = await db.candidates.where('status').equals('pending').toArray()
+  const pendingKeys = new Set(pending.map((c) => normalizeKey(c.content)))
+
+  const added: Candidate[] = []
+
+  for (const item of items) {
+    const key = normalizeKey(item.content)
+
+    // 与已有偏好或待审队列重复 → 跳过
+    if (existingKeys.has(key) || pendingKeys.has(key)) continue
+    if (item.content.trim().length < 4) continue
+
+    const candidate = createCandidate({
+      content: item.content,
+      evidenceQuote: item.evidenceQuote,
+      evidenceContext: '',
+      occurrences: item.occurrences,
+      suggestedRoleId: roleId,
+      suggestedScope: roleId ? 'role' : 'global',
+      conflictWith: [],
+    })
+
+    await db.candidates.add(candidate)
+    added.push(candidate)
+    pendingKeys.add(key)
+  }
+
+  return added
+}
+
+/**
  * 采纳一条候选 → 写入 preferences（用户确认动作，BR-10）。
  *
  * @param overrideScope 用户可改作用域

@@ -19,12 +19,14 @@ import {
   acceptCandidate,
   clearResolvedCandidates,
   extractCandidates,
+  importCandidates,
   ignoreCandidate,
   listPendingCandidates,
 } from '../../modules/learning'
 import { redact, type SessionMap } from '../../modules/privacy'
 import type { Candidate, Preference } from '../../shared/types'
-import { ShareLinkImport } from '../../shared/ShareLinkImport'
+import { SummaryImport } from '../../shared/SummaryImport'
+import { parsePreferenceSummary } from '../../modules/import/summary'
 import {
   Alert,
   Button,
@@ -44,6 +46,7 @@ import {
   IconPencil,
   IconPlus,
   IconSliders,
+  IconSparkle,
 } from '../../shared/icons'
 
 /** 状态 → 展示文案与色调 */
@@ -71,6 +74,7 @@ export function PreferencesPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingContent, setEditingContent] = useState('')
 
+  const [dialogue, setDialogue] = useState('')
   const [extracting, setExtracting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -170,6 +174,35 @@ export function PreferencesPage() {
     } finally {
       setExtracting(false)
     }
+  }
+
+  /**
+   * 总结产物导入：解析原 AI 输出的偏好 JSON，写入待审队列。
+   *
+   * 不调用模型，因此不需要配置模型。
+   * 遵循 BR-10：只写 candidates 表，用户确认后才入库。
+   */
+  const handleSummaryImport = async (raw: string) => {
+    setError(null)
+
+    const parsed = parsePreferenceSummary(raw)
+    if (!parsed.ok) {
+      setError(parsed.message)
+      return
+    }
+
+    const added = await importCandidates(
+      parsed.data.preferences,
+      scope === 'role' ? selectedRoleId || null : null,
+      prefs,
+    )
+
+    if (added.length === 0) {
+      setToast('总结里的偏好都已存在，未新增候选')
+    } else {
+      setToast(`已导入 ${added.length} 条候选，请确认后采纳`)
+    }
+    await reload()
   }
 
   const handleAccept = async (candidate: Candidate) => {
@@ -436,19 +469,52 @@ export function PreferencesPage() {
         )}
       </Section>
 
-      {/* 从对话中学习（已适配分享链接导入） */}
+      {/* 从对话中学习 */}
       <Section
         title="从对话中学习"
-        description="粘贴或导入一段你和 AI 的对话，叠影会找出你反复表达的沟通要求。候选必须由你确认后才会写入偏好库。"
+        description="让原 AI 总结对话后导入，或粘贴对话原文由叠影提取。候选必须由你确认后才会写入偏好库。"
       >
-        <ShareLinkImport
-          idPrefix="pref"
-          actionLabel="抽取候选偏好"
-          loading={extracting}
-          disabled={!hasModel}
-          error={error}
-          onExtract={(text) => void handleExtract(text)}
-        />
+        <div className="space-y-3">
+          {/* 主推：总结产物导入，不依赖模型配置 */}
+          <SummaryImport
+            purpose="preference"
+            actionLabel="导入到待审队列"
+            error={error}
+            onSubmit={(raw) => void handleSummaryImport(raw)}
+          />
+
+          {/* 备选：粘贴对话原文，调用模型提取 */}
+          <details className="rounded-xl border border-line bg-surface">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink-2 transition-colors hover:text-ink">
+              或者：粘贴对话原文，让叠影自己提取
+            </summary>
+            <div className="space-y-3 border-t border-line p-4">
+              <Field
+                label="对话内容"
+                htmlFor="dialogue"
+                hint="把和 AI 的对话整段粘贴到这里，叠影会调用模型找出你反复表达的沟通要求"
+              >
+                <textarea
+                  id="dialogue"
+                  value={dialogue}
+                  onChange={(e) => setDialogue(e.target.value)}
+                  rows={5}
+                  className="input resize-y leading-relaxed"
+                />
+              </Field>
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => void handleExtract(dialogue)}
+                  loading={extracting}
+                  disabled={!hasModel}
+                  icon={<IconSparkle className="h-4 w-4" />}
+                >
+                  {extracting ? '抽取中' : '抽取候选偏好'}
+                </Button>
+              </div>
+            </div>
+          </details>
+        </div>
       </Section>
 
       {/* 待审队列 */}
