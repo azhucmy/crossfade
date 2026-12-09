@@ -6,12 +6,37 @@
 
 ## 快速开始
 
+### 方式一：双击单文件（推荐，零配置）
+
+直接双击打开 `叠影-Crossfade.html` 即可使用，无需安装任何东西。
+
+文件位置：
+- `D:\project data\叠影-Crossfade.html`
+- 或构建产物 `dist/crossfade.html`
+
+单文件已内联全部脚本、样式与图标，不依赖网络、不需要服务器。
+
+### 方式二：开发模式
+
 ```bash
 npm install      # 安装依赖（全部装在项目内，不动全局）
 npm run dev      # 启动开发服务器，浏览器打开 http://localhost:5173
 npm test         # 运行 68 个单元测试
 npm run build    # 生产构建，产物在 dist/
 ```
+
+### 重新生成单文件
+
+修改代码后，用这条命令重新打包：
+
+```bash
+npm run build:single
+```
+
+会生成 `dist/crossfade.html`，把它复制出来双击即可。
+
+> **Windows PowerShell 用户注意**：若提示「无法识别 npm」，说明你的执行策略是 Restricted。
+> 改用 `npm.cmd run build:single`，或参考文末「常见问题」。
 
 ## 第一次使用（3 步）
 
@@ -106,3 +131,43 @@ src/
 - 脱敏的启发式规则（人名、公司名）覆盖有限，命中结果需人工确认
 - 未做多设备同步（文档 OQ-09 计划在 v1.2 评估）
 - 未做账号体系（文档 OQ-10，本期纯本地）
+
+## 常见问题
+
+### 单文件打开后提示「本地数据库不可用」
+
+浏览器的无痕/隐私模式会禁用 IndexedDB。请用**普通窗口**打开。
+
+### 单文件打开后提示「不支持 WebCrypto」
+
+部分浏览器把 `file://` 视为非安全上下文。此时 API Key 只在当前会话内存中持有，
+功能正常，但**刷新页面后需重新填写**。密钥不会以明文落盘。
+
+### PowerShell 里提示「无法识别 npm」
+
+你的执行策略是 `Restricted`，禁止运行 `.ps1` 脚本，而 `npm` 在 Windows 上正是 `.ps1`。
+
+**解法一（不改设置）**：把 `npm` 写成 `npm.cmd`
+
+```powershell
+npm.cmd run dev
+npm.cmd run build:single
+```
+
+**解法二（一次配置）**：以管理员身份打开 PowerShell 执行
+
+```powershell
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+只影响当前账户，`RemoteSigned` 是微软推荐的安全配置。
+
+**解法三**：改用 Git Bash（`C:\Program Files\Git\git-bash.exe`），npm 可直接使用。
+
+### 双击单文件后数据存在哪
+
+存在浏览器本地数据库里，路径由浏览器管理。数据**绑定当前浏览器 + 当前文件位置**：
+- 换浏览器 → 数据不互通
+- 移动文件位置 → 部分浏览器会视为不同来源，数据可能读不到
+
+重要数据请用「设置 → 导出全部数据」备份。

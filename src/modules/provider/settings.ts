@@ -113,7 +113,31 @@ async function getMasterKey(): Promise<CryptoKey> {
 // 加解密
 // ---------------------------------------------------------------------------
 
-async function encrypt(plain: string): Promise<EncryptedBlob> {
+/**
+ * WebCrypto 不可用时的内存降级。
+ *
+ * file:// 协议在部分浏览器下被视为非安全上下文，crypto.subtle 不可用。
+ * 此时密钥只在本次会话内存中持有：功能可用，但刷新页面后需重新填写。
+ * 绝不退回明文落盘 —— 那会把密钥暴露在磁盘上。
+ */
+let memoryKey = ''
+
+/** WebCrypto 是否可用 */
+function hasWebCrypto(): boolean {
+  try {
+    return typeof crypto !== 'undefined' && !!crypto.subtle
+  } catch {
+    return false
+  }
+}
+
+/** 加密（不可用时仅内存持有） */
+async function encrypt(plain: string): Promise<EncryptedBlob | null> {
+  if (!hasWebCrypto()) {
+    memoryKey = plain
+    return null
+  }
+
   const key = await getMasterKey()
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const encoded = new TextEncoder().encode(plain)
@@ -131,7 +155,12 @@ async function encrypt(plain: string): Promise<EncryptedBlob> {
   }
 }
 
+/** 解密（不可用时从内存读） */
 async function decrypt(blob: EncryptedBlob): Promise<string> {
+  if (!hasWebCrypto()) {
+    return memoryKey
+  }
+
   const key = await getMasterKey()
   const iv = fromBase64(blob.iv)
   const cipher = fromBase64(blob.ciphertext)
@@ -171,7 +200,10 @@ export async function saveProviderConfig(
 
   if (apiKey.trim() !== '') {
     const blob = await encrypt(apiKey.trim())
-    await settingsDb.keystore.put(blob)
+    // blob 为 null 表示 WebCrypto 不可用，密钥只留在内存里
+    if (blob) {
+      await settingsDb.keystore.put(blob)
+    }
   }
 }
 
@@ -191,6 +223,9 @@ export async function loadProviderConfig(): Promise<ProviderConfig | null> {
       // 主密钥丢失或数据损坏：视为未配置密钥
       apiKey = ''
     }
+  } else if (memoryKey) {
+    // WebCrypto 不可用时的内存密钥
+    apiKey = memoryKey
   }
 
   return { ...rest, apiKey }
@@ -204,7 +239,10 @@ export async function loadProviderConfigView(): Promise<ProviderConfigView | nul
   const rest = stored.value as Omit<ProviderConfig, 'apiKey'>
   const blob = await settingsDb.keystore.get('apikey')
 
-  return { ...rest, hasKey: Boolean(blob) }
+  return {
+    ...rest,
+    hasKey: Boolean(blob) || memoryKey !== '',
+  }
 }
 
 /** 清除模型配置与密钥 */

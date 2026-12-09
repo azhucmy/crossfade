@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --import tsx --test tests/unit/**/*.test.ts"
+    "test": "node --import tsx --test tests/unit/**/*.test.ts",
+    "build:single": "vite build && node scripts/build-single.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",

@@ -75,7 +75,17 @@ export async function openDatabase(): Promise<
   { ok: true } | { ok: false; reason: string }
 > {
   try {
-    await db.open()
+    // 加超时保护：某些环境（如无头浏览器、隐私模式）下 open() 会挂起既不成功也不失败，
+    // 没有超时的话启动流程会永久卡住。
+    await Promise.race([
+      db.open(),
+      new Promise<never>((_, reject) => {
+        setTimeout(
+          () => reject(new Error('打开本地数据库超时（8 秒）')),
+          8000,
+        )
+      }),
+    ])
     return { ok: true }
   } catch (error) {
     const reason =
