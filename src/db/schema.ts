@@ -64,8 +64,9 @@ export class CrossfadeDB extends Dexie {
     // 不需要查询的字段不建索引（建了会拖慢写入、占用空间）。
     // ---------------------------------------------------------------------
     this.version(1).stores({
-      // 角色：按名称查、按创建时间排序
-      roles: 'id, name, isHidden, createdAt, updatedAt',
+      // 角色：按名称查、按时间排序
+      //   注意：isHidden 是布尔值，IndexedDB 无法索引布尔类型，故不建索引
+      roles: 'id, name, createdAt, updatedAt',
 
       // 偏好（文档 9.2 明确要求的索引）：
       //   roleId / scope / status / [roleId+status] 复合索引
