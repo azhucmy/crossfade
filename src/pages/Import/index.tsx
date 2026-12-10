@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../../app/context'
 import { listRoles } from '../../modules/role'
 import { mergeDialogueIntoRole } from '../../modules/role/merge'
+import { FILE_ACCEPT, kindLabel, parseFile } from '../../modules/import/fileParse'
 import type { Role } from '../../shared/types'
 import { fixed, useI18n } from '../../shared/i18n'
 import {
@@ -42,7 +43,7 @@ interface Props {
 
 export function ImportPage({ onGoHandoff }: Props) {
   const { providerConfig, hasModel } = useApp()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const [roles, setRoles] = useState<Role[]>([])
   const [dialogue, setDialogue] = useState('')
@@ -66,14 +67,22 @@ export function ImportPage({ onGoHandoff }: Props) {
   const selectedRole = roles.find((r) => r.id === roleId) ?? null
 
   const handleFileImport = async (file: File) => {
-    try {
-      const text = await file.text()
-      setDialogue(text)
-      setError(null)
-      setToast(t('已读取 {file}（{n} 字）', { file: file.name, n: text.length }))
-    } catch {
-      setError(t('读取文件失败，请改用复制粘贴'))
+    setError(null)
+    // 改进需求 3.0：支持 Word / PDF 等主流文本文件
+    const parsed = await parseFile(file)
+    if (!parsed.ok) {
+      setError(t(parsed.template.key, parsed.template.vars))
+      return
     }
+    setDialogue(parsed.text)
+    setError(null)
+    setToast(
+      t('已读取 {file}（{type}，{n} 字）', {
+        file: file.name,
+        type: kindLabel(parsed.kind, locale),
+        n: parsed.text.length,
+      }),
+    )
   }
 
   const handleStart = async () => {
@@ -151,7 +160,7 @@ export function ImportPage({ onGoHandoff }: Props) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".txt,.md,.markdown,.json"
+                accept={FILE_ACCEPT}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
                   if (file) void handleFileImport(file)

@@ -27,6 +27,7 @@ import { SummaryImport } from '../../shared/SummaryImport'
 import { fixed, formatDate, useI18n } from '../../shared/i18n'
 import { PreferencesPage } from '../Preferences'
 import { parseRoleSummary } from '../../modules/import/summary'
+import { FILE_ACCEPT, kindLabel, parseFile } from '../../modules/import/fileParse'
 import {
   Alert,
   Button,
@@ -233,16 +234,23 @@ export function RolesPage() {
 
   /** 需求 4：从文件导入对话，读完直接提取 */
   const handleFileImport = async (file: File) => {
-    try {
-      const text = await file.text()
-      setShowImport(true)
-      setExtractError(null)
-      setToast(t('已读取 {file}（{n} 字）', { file: file.name, n: text.length }))
-      // 读入后直接走提取链路，省去用户再点一次
-      await handleExtract(text)
-    } catch {
-      setExtractError(t('读取文件失败，请改用复制粘贴'))
+    setExtractError(null)
+    // 改进需求 3.0：支持 Word / PDF 等主流文本文件
+    const parsed = await parseFile(file)
+    if (!parsed.ok) {
+      setExtractError(t(parsed.template.key, parsed.template.vars))
+      return
     }
+    setShowImport(true)
+    setToast(
+      t('已读取 {file}（{type}，{n} 字）', {
+        file: file.name,
+        type: kindLabel(parsed.kind, locale),
+        n: parsed.text.length,
+      }),
+    )
+    // 读入后直接走提取链路，省去用户再点一次
+    await handleExtract(parsed.text)
   }
 
   /**
@@ -367,7 +375,7 @@ export function RolesPage() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept=".txt,.md,.markdown,.json"
+                      accept={FILE_ACCEPT}
                       onChange={(e) => {
                         const file = e.target.files?.[0]
                         if (file) void handleFileImport(file)

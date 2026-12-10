@@ -14,6 +14,10 @@ import {
   type ProviderConfigView,
 } from '../modules/provider/settings'
 import type { ProviderConfig } from '../modules/provider'
+import {
+  useBackground as useBackgroundState,
+  type BackgroundSettings,
+} from '../shared/background'
 
 interface AppState {
   roles: Role[]
@@ -25,6 +29,14 @@ interface AppState {
   providerView: ProviderConfigView | null
   /** 是否已配置模型 */
   hasModel: boolean
+  /** 用户背景图设置（改进需求 3.0） */
+  background: BackgroundSettings
+  /** 是否正在加载背景图设置 */
+  backgroundLoading: boolean
+  /** 更新并持久化背景图设置 */
+  setBackground: (next: BackgroundSettings) => Promise<void>
+  /** 移除背景图 */
+  clearBackgroundImage: () => Promise<void>
   setCurrentRoleId: (id: string | null) => void
   refreshRoles: () => Promise<void>
   refreshProvider: () => Promise<void>
@@ -41,6 +53,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
   const [providerConfig, setProviderConfig] = useState<ProviderConfig | null>(null)
   const [providerView, setProviderView] = useState<ProviderConfigView | null>(null)
+
+  // 用户背景图（改进需求 3.0 需求 2）：全局单例，设置页改动后全站立即生效
+  const {
+    settings: background,
+    loading: backgroundLoading,
+    update: setBackground,
+    reset: clearBackgroundImage,
+  } = useBackgroundState()
 
   const refreshRoles = async () => {
     const rows = await listRoles()
@@ -82,6 +102,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         providerConfig,
         providerView,
         hasModel: Boolean(providerView && providerView.baseUrl && providerView.modelId),
+        background,
+        backgroundLoading,
+        setBackground,
+        clearBackgroundImage,
         setCurrentRoleId,
         refreshRoles,
         refreshProvider,

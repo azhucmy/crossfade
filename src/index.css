@@ -48,6 +48,56 @@
     /* 流体基准字号 */
     font-size: clamp(0.9375rem, 0.9rem + 0.2vw, 1rem);
     line-height: 1.6;
+    /* 背景图铺在 body 底层，不随内容滚动 */
+    background-attachment: fixed;
+  }
+
+  /* -------------------------------------------------------------------------
+     用户背景图（改进需求 3.0 需求 2）
+
+     背景图挂在**应用外壳**（.app-shell）上，而不是 body ——
+     因为外壳本身带不透明的 bg-app 底色，挂在 body 上会被完全盖住。
+
+     结构：外壳上叠两层 ——
+       1. 图片层（--bg-image，background-attachment: fixed 跟随视口）
+       2. 遮罩层（.app-shell::before），保证正文对比度达标
+     JS 侧只写 CSS 变量，样式全在这里，切换时无需操作 DOM 结构。
+     ------------------------------------------------------------------------- */
+  /* 注意：标记属性挂在 <html> 上（documentElement），
+     因为首屏防闪烁脚本在 <head> 里执行，那时 <body> 还不存在。 */
+  html[data-has-background='true'] .app-shell {
+    background-image: var(--bg-image);
+    background-size: cover;
+    background-position: center center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+
+  html[data-has-background='true'] .app-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: rgb(var(--bg-app) / var(--bg-overlay, 0.55));
+    backdrop-filter: blur(var(--bg-blur, 0px));
+    -webkit-backdrop-filter: blur(var(--bg-blur, 0px));
+    transition: background-color 200ms ease;
+  }
+
+  /* 背景图开启时，内容层需要抬到遮罩之上。
+     注意：必须排除移动端抽屉（.app-drawer），它是 position:fixed 的浮层，
+     被强制改成 relative 会脱离视口定位、层级也会被压到内容之下。 */
+  html[data-has-background='true'] .app-shell > *:not(.app-drawer) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 侧边栏改为半透明，让壁纸透出来（正文卡片仍保持不透明以确保可读） */
+  html[data-has-background='true'] .app-shell > aside {
+    background-color: rgb(var(--bg-surface) / 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
 
   /* 深色模式下半透明边框的默认强度 */

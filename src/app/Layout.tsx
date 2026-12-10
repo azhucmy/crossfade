@@ -170,7 +170,7 @@ export function Layout({ page, onNavigate, children }: Props) {
   )
 
   return (
-    <div className="flex min-h-screen bg-app">
+    <div className="app-shell flex min-h-screen bg-app">
       {/* 桌面端固定侧栏 */}
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-5 py-4">

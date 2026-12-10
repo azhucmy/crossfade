@@ -141,13 +141,13 @@ const DICT: Record<string, Translation> = {
   提取失败: { 'zh-TW': '提取失敗', en: 'Extraction failed' },
   '提取中': { 'zh-TW': '提取中', en: 'Extracting' },
   提取信息: { 'zh-TW': '提取資訊', en: 'Extract fields' },
-  '已读取 {file}（{n} 字）': {
-    'zh-TW': '已讀取 {file}（{n} 字）',
-    en: 'Read {file} ({n} chars)',
+  '已读取 {file}（{type}，{n} 字）': {
+    'zh-TW': '已讀取 {file}（{type}，{n} 字）',
+    en: 'Read {file} ({type}, {n} characters)',
   },
-  '已导入 {file}（{n} 字）': {
-    'zh-TW': '已匯入 {file}（{n} 字）',
-    en: 'Imported {file} ({n} chars)',
+  '已导入 {file}（{type}，{n} 字）': {
+    'zh-TW': '已匯入 {file}（{type}，{n} 字）',
+    en: 'Imported {file} ({type}, {n} characters)',
   },
   '读取文件失败，请改用复制粘贴': {
     'zh-TW': '讀取檔案失敗，請改用複製貼上',
@@ -624,6 +624,111 @@ const DICT: Record<string, Translation> = {
     'zh-TW': '切換後介面文案立即生效',
     en: 'Takes effect immediately',
   },
+
+  // ── 背景图（改进需求 3.0 需求 2）────────────────────────────
+  背景图: { 'zh-TW': '背景圖', en: 'Background image' },
+  '上传一张图片作为应用背景，只保存在这台设备上，不会上传到任何服务器。': {
+    'zh-TW': '上傳一張圖片作為應用程式背景，只保存在這台裝置上，不會上傳到任何伺服器。',
+    en: 'Upload an image as the app background. It stays on this device and is never uploaded.',
+  },
+  上传背景图: { 'zh-TW': '上傳背景圖', en: 'Upload background' },
+  更换背景图: { 'zh-TW': '更換背景圖', en: 'Change background' },
+  尚未设置: { 'zh-TW': '尚未設定', en: 'Not set' },
+  移除: { 'zh-TW': '移除', en: 'Remove' },
+  已启用: { 'zh-TW': '已啟用', en: 'Enabled' },
+  已暂停: { 'zh-TW': '已暫停', en: 'Paused' },
+  '图片会自动压缩后保存在本地，刷新页面也不会丢失。扫描件或截图同样可以上传。': {
+    'zh-TW': '圖片會自動壓縮後保存在本機，重新整理頁面也不會遺失。掃描件或截圖同樣可以上傳。',
+    en: 'Images are compressed and stored locally, so they survive a page refresh. Scans and screenshots work too.',
+  },
+  显示背景图: { 'zh-TW': '顯示背景圖', en: 'Show background image' },
+  '关闭后保留这张图，随时可以再打开': {
+    'zh-TW': '關閉後保留這張圖，隨時可以再打開',
+    en: 'Turning it off keeps the image, so you can switch it back on any time',
+  },
+  遮罩强度: { 'zh-TW': '遮罩強度', en: 'Overlay strength' },
+  '遮罩越强，正文越清晰，背景图越淡': {
+    'zh-TW': '遮罩越強，正文越清晰，背景圖越淡',
+    en: 'A stronger overlay keeps the text crisp and the image subdued',
+  },
+  背景模糊: { 'zh-TW': '背景模糊', en: 'Background blur' },
+  '适度模糊可以让背景更安静，不抢正文的注意力': {
+    'zh-TW': '適度模糊可以讓背景更安靜，不搶正文的注意力',
+    en: 'A touch of blur keeps the background quiet and lets the text lead',
+  },
+  '背景图需要是图片文件（PNG / JPG / WebP）': {
+    'zh-TW': '背景圖需要是圖片檔（PNG / JPG / WebP）',
+    en: 'The background must be an image file (PNG / JPG / WebP)',
+  },
+  '这张图有 {mb} MB，超过 8 MB 上限，请换一张小一点的': {
+    'zh-TW': '這張圖有 {mb} MB，超過 8 MB 上限，請換一張小一點的',
+    en: 'This image is {mb} MB, over the 8 MB limit. Please pick a smaller one',
+  },
+  背景图已应用: { 'zh-TW': '背景圖已套用', en: 'Background applied' },
+  背景图已移除: { 'zh-TW': '背景圖已移除', en: 'Background removed' },
+  '这张图片读不出来，请换一张 PNG 或 JPG 试试': {
+    'zh-TW': '這張圖片讀不出來，請換一張 PNG 或 JPG 試試',
+    en: 'This image could not be read. Try a different PNG or JPG',
+  },
+
+
+  // ── 文件导入（改进需求 3.0 需求 1）────────────────────────────
+  纯文本: { 'zh-TW': '純文字', en: 'Plain text' },
+  'Word 文档': { 'zh-TW': 'Word 文件', en: 'Word document' },
+  'Word 97-2003 文档': {
+    'zh-TW': 'Word 97-2003 文件',
+    en: 'Word 97-2003 document',
+  },
+  网页: { 'zh-TW': '網頁', en: 'Web page' },
+  '文件「{file}」是空的，请换一个文件或直接粘贴内容': {
+    'zh-TW': '檔案「{file}」是空的，請換一個檔案或直接貼上內容',
+    en: '"{file}" is empty. Choose another file or paste the content directly',
+  },
+  '文件「{file}」有 {mb} MB，超过 10 MB 上限，请拆分后再导入': {
+    'zh-TW': '檔案「{file}」有 {mb} MB，超過 10 MB 上限，請拆分後再匯入',
+    en: '"{file}" is {mb} MB, over the 10 MB limit. Split it and try again',
+  },
+  '暂不支持「{file}」这种格式，请选择 Word（.docx）、PDF 或纯文本文件': {
+    'zh-TW': '暫不支援「{file}」這種格式，請選擇 Word（.docx）、PDF 或純文字檔',
+    en: '"{file}" is not a supported format. Choose a Word (.docx), PDF, or plain text file',
+  },
+  '「{file}」不是有效的 Word 文档，请另存为 .docx 后再导入': {
+    'zh-TW': '「{file}」不是有效的 Word 文件，請另存為 .docx 後再匯入',
+    en: '"{file}" is not a valid Word document. Save it as .docx and try again',
+  },
+  '「{file}」的 Word 结构无法读取，请用 Word 另存为 .docx 后重试': {
+    'zh-TW': '「{file}」的 Word 結構無法讀取，請用 Word 另存為 .docx 後重試',
+    en: 'The Word structure in "{file}" could not be read. Save it as .docx and try again',
+  },
+  '「{file}」里没有可提取的文字，可能是纯图片文档': {
+    'zh-TW': '「{file}」裡沒有可擷取的文字，可能是純圖片文件',
+    en: 'No text could be extracted from "{file}". It may contain only images',
+  },
+  '读取「{file}」失败，请用 Word 另存为 .docx 后重试': {
+    'zh-TW': '讀取「{file}」失敗，請用 Word 另存為 .docx 後重試',
+    en: 'Could not read "{file}". Save it as .docx and try again',
+  },
+  '「{file}」里没有可提取的文字，可能是扫描件或加密文档，请改用复制粘贴': {
+    'zh-TW': '「{file}」裡沒有可擷取的文字，可能是掃描件或加密文件，請改用複製貼上',
+    en: 'No text could be extracted from "{file}". It may be a scan or an encrypted file — copy and paste instead',
+  },
+  '「{file}」是加密文档，无法读取，请去掉密码或改用复制粘贴': {
+    'zh-TW': '「{file}」是加密文件，無法讀取，請去掉密碼或改用複製貼上',
+    en: '"{file}" is encrypted and cannot be read. Remove the password or copy and paste instead',
+  },
+  '读取「{file}」失败，请改用复制粘贴': {
+    'zh-TW': '讀取「{file}」失敗，請改用複製貼上',
+    en: 'Could not read "{file}". Copy and paste instead',
+  },
+  '旧版 Word 文档「{file}」无法提取文字，请用 Word 另存为 .docx 后重试': {
+    'zh-TW': '舊版 Word 文件「{file}」無法擷取文字，請用 Word 另存為 .docx 後重試',
+    en: 'Text could not be extracted from the legacy Word file "{file}". Save it as .docx and try again',
+  },
+  '「{file}」里没有可提取的文字': {
+    'zh-TW': '「{file}」裡沒有可擷取的文字',
+    en: 'No text could be extracted from "{file}"',
+  },
+
   模型配置: { 'zh-TW': '模型設定', en: 'Model configuration' },
   '密钥用 WebCrypto 加密后存在浏览器本地，不会发送到任何第三方服务器。': {
     'zh-TW': '金鑰用 WebCrypto 加密後存在瀏覽器本機，不會傳送到任何第三方伺服器。',

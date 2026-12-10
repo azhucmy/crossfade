@@ -236,12 +236,20 @@ describe('i18n · 翻译函数行为', () => {
 
   it('占位符会被正确替换', () => {
     assert.equal(
-      translate('en', '已读取 {file}（{n} 字）', { file: 'a.txt', n: 12 }),
-      'Read a.txt (12 chars)',
+      translate('en', '已读取 {file}（{type}，{n} 字）', {
+        file: 'a.txt',
+        type: 'Plain text',
+        n: 12,
+      }),
+      'Read a.txt (Plain text, 12 characters)',
     )
     assert.equal(
-      translate('zh-CN', '已读取 {file}（{n} 字）', { file: 'a.txt', n: 12 }),
-      '已读取 a.txt（12 字）',
+      translate('zh-CN', '已读取 {file}（{type}，{n} 字）', {
+        file: 'a.txt',
+        type: '纯文本',
+        n: 12,
+      }),
+      '已读取 a.txt（纯文本，12 字）',
     )
   })
 

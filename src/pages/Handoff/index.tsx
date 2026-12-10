@@ -37,6 +37,7 @@ import { SummaryImport } from '../../shared/SummaryImport'
 import { fixed, formatDateTime, useI18n } from '../../shared/i18n'
 import { EXPORT_FORMATS, exportAsPdf, exportAsWord, type ExportFormat } from '../../modules/exporter/formats'
 import { parseHandoffSummary } from '../../modules/import/summary'
+import { FILE_ACCEPT, kindLabel, parseFile } from '../../modules/import/fileParse'
 import {
   CUSTOM_TARGET_AI,
   groupPresetsByRegion,
@@ -145,14 +146,22 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
 
   /** 需求 7：从文件导入对话 */
   const handleFileImport = async (file: File) => {
-    try {
-      const text = await file.text()
-      setDialogue(text)
-      setError(null)
-      setToast(t('已导入 {file}（{n} 字）', { file: file.name, n: text.length }))
-    } catch {
-      setError(t('读取文件失败，请改用复制粘贴'))
+    setError(null)
+    // 改进需求 3.0：支持 Word / PDF 等主流文本文件
+    const parsed = await parseFile(file)
+    if (!parsed.ok) {
+      setError(t(parsed.template.key, parsed.template.vars))
+      return
     }
+    setDialogue(parsed.text)
+    setError(null)
+    setToast(
+      t('已导入 {file}（{type}，{n} 字）', {
+        file: file.name,
+        type: kindLabel(parsed.kind, locale),
+        n: parsed.text.length,
+      }),
+    )
   }
 
   const handleGenerate = async () => {
@@ -441,7 +450,7 @@ export function HandoffPage({ draft, onDraftConsumed }: Props = {}) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".txt,.md,.markdown,.json"
+                accept={FILE_ACCEPT}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
                   if (file) void handleFileImport(file)

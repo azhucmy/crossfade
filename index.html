@@ -18,6 +18,21 @@
           document.documentElement.style.colorScheme = d ? 'dark' : 'light'
         } catch (e) {}
       })()
+      // 防闪烁：同理，在渲染前同步应用用户背景图（改进需求 3.0）
+      // 背景图是 data URL，直接内联成 CSS 变量，避免首屏先无背景再突然出现
+      ;(function () {
+        try {
+          var raw = localStorage.getItem('crossfade.background')
+          if (!raw) return
+          var cfg = JSON.parse(raw)
+          if (!cfg || !cfg.enabled || !cfg.dataUrl) return
+          var root = document.documentElement
+          root.style.setProperty('--bg-image', 'url("' + cfg.dataUrl + '")')
+          root.style.setProperty('--bg-overlay', String((cfg.overlay || 55) / 100))
+          root.style.setProperty('--bg-blur', (cfg.blur || 0) + 'px')
+          root.dataset.hasBackground = 'true'
+        } catch (e) {}
+      })()
     </script>
   </head>
   <body>
