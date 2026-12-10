@@ -120,7 +120,7 @@ async function main() {
       const clicked = await evaluate(
         send,
         `(() => {
-          const btns = [...document.querySelectorAll('aside button')];
+          const btns = [...document.querySelectorAll('aside button[data-nav]')];
           const btn = btns[${idx}];
           if (!btn) return false;
           btn.click();

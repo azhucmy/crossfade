@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# QA 脚本产物（本地生成，不入库）
+.qa-assets/
+.qa-reports/
+.qa-shots/
+qa-*.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

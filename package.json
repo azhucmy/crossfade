@@ -1,15 +1,39 @@
 {
-  "name": "project-crossfade",
+  "name": "crossfade",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "叠影 Crossfade —— 角色驱动的跨 AI 工作台。纯前端单文件应用，数据全部留在本地。",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai",
+    "prompt",
+    "role",
+    "offline-first",
+    "local-first",
+    "single-file-app"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --import tsx --test tests/unit/**/*.test.ts",
-    "build:single": "vite build && node scripts/build-single.mjs"
+    "test": "node --import tsx --test \"tests/unit/*.test.ts\"",
+    "typecheck": "tsc -b --force",
+    "build:single": "vite build && node scripts/build-single.mjs",
+    "qa:fixtures": "node scripts/qa-fixtures.mjs",
+    "qa:audit": "node scripts/qa-audit.mjs",
+    "qa:e2e": "node scripts/qa-e2e.mjs",
+    "qa:extra": "node scripts/qa-extra.mjs",
+    "qa:extract": "node scripts/qa-extract.mjs",
+    "qa:functional": "node scripts/qa-functional.mjs",
+    "qa:switch": "node scripts/qa-switch.mjs",
+    "qa:v3": "node scripts/qa-v3.mjs",
+    "qa:v4": "node scripts/qa-v4.mjs",
+    "verify:i18n": "node scripts/verify-i18n-runtime.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
