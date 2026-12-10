@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady, switchLocale } from './qa-config.mjs'
 
 async function connect(url) {
   const res = await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
@@ -48,7 +48,7 @@ async function ev(expr) {
   return r.result?.value
 }
 async function goto(url) {
-  await send('Page.navigate', { url }); await once('Page.loadEventFired'); await sleep(1500)
+  await send('Page.navigate', { url }); await once('Page.loadEventFired'); await sleep(800); await waitReady(ev)
 }
 async function nav(key) {
   await ev(`(() => { const b=[...document.querySelectorAll('aside button[data-nav]')].find(x=>x.dataset && x.dataset.nav==='${key}'); if(b){b.click();return true} const i=['roles','import','enhance','handoff','settings'].indexOf('${key}'); const bb=[...document.querySelectorAll('aside button[data-nav]')][i]; if(bb){bb.click();return true} return false })()`)
@@ -63,7 +63,11 @@ const check = (id, req, expected, actual, pass) => {
   results.push({ id, req, expected, actual: String(actual).slice(0, 220), pass })
 }
 
-await ev(`localStorage.setItem('crossfade.locale','zh-CN')`)
+await switchLocale(ev, () => goto(APP), 'zh-CN')
+
+// 清掉上一轮遗留的数据（含模型配置），保证基线确定
+await ev(`new Promise(r=>{const q=indexedDB.deleteDatabase('crossfade'); q.onsuccess=r; q.onerror=r; q.onblocked=r})`)
+await sleep(800)
 await goto(APP)
 
 // ═════════ 1. 需求 2.0 · 菜单结构 ═════════
@@ -82,6 +86,22 @@ await goto(APP)
 // ═════════ 2. 需求 1.0 · 角色档案 ═════════
 await nav('roles')
 {
+  // 先建一个角色：角色卡片上的「蒸馏」按钮是 R-02 的核对对象
+  await ev(`(async()=>{
+    const b=[...document.querySelectorAll('button')].find(x=>/新建角色|创建第一个角色/.test((x.innerText||'').trim()) && !x.closest('aside'))
+    if(b) b.click()
+    await new Promise(r=>setTimeout(r,600))
+    const nameEl=document.getElementById('role-name')
+    if(nameEl){
+      const st=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nameEl),'value').set
+      st.call(nameEl,'功能核对角色')
+      nameEl.dispatchEvent(new Event('input',{bubbles:true}))
+      await new Promise(r=>setTimeout(r,200))
+    }
+    const save=[...document.querySelectorAll('button')].find(x=>/^(保存并蒸馏|保存并重新蒸馏|保存)$/.test((x.innerText||'').trim()) && !x.closest('aside'))
+    if(save) save.click()
+    await new Promise(r=>setTimeout(r,1500))
+    return 1})()`)
   const body = await ev('document.body.innerText')
   check('R-01', '需求1.0 角色档案内含「偏好与待审」区块', '存在', body.includes('偏好与待审'), body.includes('偏好与待审'))
   check('R-02', '需求2.0 角色档案页展示角色信息特征', '存在蒸馏区块入口', body.includes('蒸馏') || body.includes('角色说明'), /蒸馏|角色说明/.test(body))

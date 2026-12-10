@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady } from './qa-config.mjs'
 
 
 async function connect(url) {
@@ -61,8 +61,7 @@ async function evaluate(expr) {
 async function goto(url) {
   await send('Page.navigate', { url })
   await once('Page.loadEventFired')
-  await sleep(1600)
-}
+  await sleep(1600); await waitReady(evaluate) }
 
 /** 导航到指定页（按侧边栏按钮索引） */
 async function navTo(index) {

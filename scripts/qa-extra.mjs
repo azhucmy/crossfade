@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady, switchLocale } from './qa-config.mjs'
 
 async function connect(url) {
   const res = await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
@@ -48,7 +48,7 @@ const ev = async (x) => {
   if (r.exceptionDetails) return { __error: String(r.exceptionDetails.exception?.description) }
   return r.result?.value
 }
-const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1600) }
+const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1600); await waitReady(ev) }
 const nav = async (i) => { await ev(`(()=>{const b=[...document.querySelectorAll('aside button[data-nav]')][${i}];if(b)b.click();return 1})()`); await sleep(800) }
 const shot = async (n) => { const s = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${OUT}/${n}.png`, Buffer.from(s.data, 'base64')) }
 const BTN = (txt) => `[...document.querySelectorAll('button')].find(x=>(x.innerText||'').trim()===${JSON.stringify(txt)} && !x.closest('aside') && x.offsetParent)`
@@ -103,8 +103,7 @@ const seen = []
 const log = []
 const rec = (id, item, expected, actual, pass, extra) => log.push({ id, item, expected, actual: String(actual).slice(0, 320), pass, extra })
 
-await ev(`localStorage.setItem('crossfade.locale','zh-CN')`)
-await goto(APP)
+await switchLocale(ev, () => goto(APP), 'zh-CN')
 
 // 清掉上一轮遗留的业务数据，保证基线确定
 // （上一轮残留的同名角色会让 role-select 选中错误的角色，导致作用域用例假失败）

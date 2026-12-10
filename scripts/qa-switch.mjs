@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, REPORTS, sleep, waitReady, switchLocale } from './qa-config.mjs'
 
 async function connect(url) {
   const res = await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
@@ -46,10 +46,10 @@ async function ev(x) {
   if (r.exceptionDetails) return { __error: String(r.exceptionDetails.exception?.description) }
   return r.result?.value
 }
-const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1500) }
+const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1500); await waitReady(ev) }
 
-await ev(`localStorage.setItem('crossfade.locale','zh-CN'); window.__errs=[]; window.addEventListener('error',e=>window.__errs.push(String(e.message)));`)
-await goto(APP)
+await switchLocale(ev, () => goto(APP), 'zh-CN')
+await ev(`window.__errs=[]; window.addEventListener('error',e=>window.__errs.push(String(e.message)));`)
 // 安装 CLS / 长任务观测器
 await ev(`(()=>{
   window.__cls=0; window.__clsEvents=[]; window.__longTasks=[];
@@ -76,15 +76,23 @@ for (let round = 0; round < 3; round++) {
   }
 }
 
-// 语言切换：在设置页按按钮文本点击
+// 语言切换：在设置页按语言按钮点击。
+// 注意：语言按钮的文案随界面语言变化（英文界面下是 Simplified Chinese / English），
+// 所以不能按中文文案找，要按设置页里的 button[role="radio"] 顺序定位，
+// 再用点击后的 localStorage 值反查实际切到了哪种语言。
 await ev(`(()=>{const b=[...document.querySelectorAll('aside button[data-nav]')][4];b&&b.click();return 1})()`); await sleep(600)
 const langSwitch = []
-const langs = ['繁體中文', 'English', '简体中文']
+const langs = ['zh-TW', 'en', 'zh-CN']
 for (let round = 0; round < 3; round++) {
   for (const lang of langs) {
     const r = await ev(`(async()=>{
-      const btn=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').trim()===${JSON.stringify(lang)}&&x.offsetParent);
-      if(!btn) return {err:'no-lang-btn'};
+      const btns=[...document.querySelectorAll('button[role="radio"]')].filter(x=>x.offsetParent);
+      const btn=btns.find(x=>/繁體|Traditional|简体|Simplified|English|英文/.test((x.innerText||'').trim()) && {
+        'zh-TW':/繁體|Traditional/.test((x.innerText||'').trim()),
+        'en':/English|英文/.test((x.innerText||'').trim()),
+        'zh-CN':/简体|Simplified|中文/.test((x.innerText||'').trim()),
+      }[${JSON.stringify(lang)}]);
+      if(!btn) return {err:'no-lang-btn', count:btns.length};
       const cls0=window.__cls; const lt0=window.__longTasks.length;
       const t0=performance.now(); btn.click();
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))));

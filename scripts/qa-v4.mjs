@@ -11,7 +11,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady } from './qa-config.mjs'
 
 /** 1×1 透明 PNG（用于直接写入 localStorage 模拟「已设置背景图」） */
 const PNG_1PX =
@@ -71,8 +71,7 @@ async function evaluate(expr) {
 async function goto(url = APP) {
   await send('Page.navigate', { url })
   await once('Page.loadEventFired')
-  await sleep(1500)
-}
+  await sleep(1500); await waitReady(evaluate) }
 
 async function shot(name) {
   const { data } = await send('Page.captureScreenshot', { format: 'png' })

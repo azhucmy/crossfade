@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady, switchLocale } from './qa-config.mjs'
 
 async function connect(url) {
   const res = await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
@@ -49,7 +49,7 @@ const ev = async (x) => {
   return r.result?.value
 }
 async function goto(url) {
-  await send('Page.navigate', { url }); await once('Page.loadEventFired'); await sleep(1600)
+  await send('Page.navigate', { url }); await once('Page.loadEventFired'); await sleep(800); await waitReady(ev)
 }
 async function shot(name) {
   const s = await send('Page.captureScreenshot', { format: 'png' })
@@ -147,7 +147,7 @@ const ev2 = async (x) => {
   if (r.exceptionDetails) return { __error: r.exceptionDetails.exception?.description || 'err' }
   return r.result?.value
 }
-async function goto2(url) { await S('Page.navigate', { url }); await O('Page.loadEventFired'); await sleep(1500) }
+async function goto2(url) { await S('Page.navigate', { url }); await O('Page.loadEventFired'); await sleep(800); await waitReady(ev2) }
 async function shot2(name) {
   const s = await S('Page.captureScreenshot', { format: 'png' })
   writeFileSync(`${OUT}/${name}.png`, Buffer.from(s.data, 'base64'))
@@ -227,8 +227,7 @@ const rec = (id, item, expected, actual, pass, extra) => {
 
 // ══════════ 1. 配置模型（写入 IndexedDB / localStorage 由页面自身完成）══════════
 // 用页面自身 UI 填配置：进入设置页填 URL/Model/Key 并保存
-await ev2(`localStorage.setItem('crossfade.locale','zh-CN')`)
-await goto2(APP)
+await switchLocale(ev2, () => goto2(APP), 'zh-CN')
 await nav2(4)
 {
   const filled = await ev2(`(async () => {

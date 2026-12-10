@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CDP, APP, OUT, REPORTS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, sleep, waitReady, switchLocale } from './qa-config.mjs'
 
 async function connect(url) {
   const res = await fetch(`${CDP}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
@@ -50,7 +50,7 @@ const ev = async (x) => {
   if (r.exceptionDetails) return { __error: String(r.exceptionDetails.exception?.description) }
   return r.result?.value
 }
-const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1400) }
+const goto = async (u) => { await send('Page.navigate', { url: u }); await once('Page.loadEventFired'); await sleep(1400); await waitReady(ev) }
 const nav = async (i) => { await ev(`(()=>{const b=[...document.querySelectorAll('aside button[data-nav]')][${i}];if(b)b.click();return 1})()`); await sleep(700) }
 const shot = async (n) => { const s = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${OUT}/${n}.png`, Buffer.from(s.data, 'base64')) }
 
@@ -189,8 +189,7 @@ const replyFor = (sys, userMsg) => {
   return {}
 }
 
-await ev(`localStorage.setItem('crossfade.locale','zh-CN')`)
-await goto(APP)
+await switchLocale(ev, () => goto(APP), 'zh-CN')
 await ev(`(async()=>{ indexedDB.deleteDatabase('crossfade'); return 1 })()`)
 await sleep(800)
 await goto(APP)

@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
-import { CDP, APP, OUT, REPORTS, ASSETS, sleep } from './qa-config.mjs'
+import { CDP, APP, OUT, REPORTS, ASSETS, sleep, waitReady } from './qa-config.mjs'
 
 // 素材不存在时先生成（保证脚本开箱即跑）
 if (!existsSync(join(ASSETS, 'sample.pdf'))) {
@@ -81,8 +81,7 @@ async function evaluate(expr) {
 async function goto(url = APP) {
   await send('Page.navigate', { url })
   await once('Page.loadEventFired')
-  await sleep(1500)
-}
+  await sleep(1500); await waitReady(evaluate) }
 
 async function shot(name) {
   const { data } = await send('Page.captureScreenshot', { format: 'png' })
