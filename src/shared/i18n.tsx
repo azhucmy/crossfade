@@ -67,6 +67,8 @@ const DICT: Record<string, Translation> = {
   设置: { 'zh-TW': '設定', en: 'Settings' },
   '模型配置与数据': { 'zh-TW': '模型設定與資料', en: 'Model config and data' },
   '导航菜单': { 'zh-TW': '導覽選單', en: 'Navigation menu' },
+  '收起侧边栏': { 'zh-TW': '收起側邊欄', en: 'Collapse sidebar' },
+  '展开侧边栏': { 'zh-TW': '展開側邊欄', en: 'Expand sidebar' },
 
   // ── 通用 ─────────────────────────────────────────────────
   '模型已配置': { 'zh-TW': '模型已設定', en: 'Model configured' },

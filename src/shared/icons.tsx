@@ -165,6 +165,15 @@ export function IconChevronRight(props: IconProps) {
   )
 }
 
+/** 左箭头（侧栏收起时指示展开方向） */
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M15 6l-6 6 6 6" />
+    </Icon>
+  )
+}
+
 /** 汉堡菜单 */
 export function IconMenu(props: IconProps) {
   return (

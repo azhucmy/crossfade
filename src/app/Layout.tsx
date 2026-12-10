@@ -2,16 +2,28 @@
  * 应用布局：左侧导航 + 顶部角色选择器 + 内容区
  *
  * 响应式：桌面端固定侧栏；移动端侧栏收进抽屉，顶部显示汉堡按钮。
+ *
+ * 依据《crossfade 改进需求 4.0》：
+ * - 需求 1：桌面端左侧菜单栏**固定不动**，右侧内容区独立滚动。
+ *   实现方式是让外壳占满视口高度并锁定溢出（lg:h-screen + lg:overflow-hidden），
+ *   内容列成为唯一的滚动容器（lg:overflow-y-auto + lg:min-h-0）。
+ *   注意：flex 子项默认 min-height:auto，必须显式 lg:min-h-0，
+ *   否则内容列会被内容撑高、被外壳裁掉，底部内容无法访问。
+ * - 需求 2：左侧菜单栏提供收起 / 展开按钮，收起后收敛为图标窄条，
+ *   导航入口仍然可见可达；状态存 localStorage（crossfade.sidebar.collapsed）。
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { useApp } from './context'
 import { detectCapabilities } from '../shared/capabilities'
 import { useTheme } from '../shared/theme'
+import { useSidebarCollapsed } from '../shared/sidebar'
 import { fixed, useI18n } from '../shared/i18n'
 import { Alert, Pill } from '../shared/ui'
 import {
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconDownload,
   IconHandoff,
   IconMenu,
@@ -87,6 +99,8 @@ export function Layout({ page, onNavigate, children }: Props) {
   const caps = detectCapabilities()
   const { t } = useI18n()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  // 改进需求 4.0 需求 2：左侧菜单栏收起状态
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed()
 
   // 切换页面时自动收起移动端菜单
   const handleNav = (key: PageKey) => {
@@ -106,18 +120,28 @@ export function Layout({ page, onNavigate, children }: Props) {
     }
   }, [mobileMenuOpen])
 
-  const navContent = (
+  /**
+   * 导航区内容。
+   *
+   * @param collapsed 是否收敛为图标窄条（桌面端收起态；移动端抽屉恒为 false）
+   */
+  const renderNav = (collapsed: boolean) => (
     <>
-      <div className="flex-1 space-y-1 p-3">
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {NAV.map((item) => {
           const active = page === item.key
           return (
             <button
               key={item.key}
               type="button"
+              data-nav={item.key}
               onClick={() => handleNav(item.key)}
               aria-current={active ? 'page' : undefined}
+              aria-label={t(item.label)}
+              title={collapsed ? t(item.label) : undefined}
               className={`group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 focus-ring ${
+                collapsed ? 'justify-center px-0' : ''
+              } ${
                 active
                   ? 'bg-brand/10 text-brand'
                   : 'text-ink-2 hover:bg-elevated hover:text-ink'
@@ -130,16 +154,18 @@ export function Layout({ page, onNavigate, children }: Props) {
               >
                 {item.icon}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{t(item.label)}</span>
-                <span
-                  className={`mt-0.5 block truncate text-xs ${
-                    active ? 'text-brand/80' : 'text-ink-3'
-                  }`}
-                >
-                  {t(item.desc)}
+              {!collapsed && (
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{t(item.label)}</span>
+                  <span
+                    className={`mt-0.5 block truncate text-xs ${
+                      active ? 'text-brand/80' : 'text-ink-3'
+                    }`}
+                  >
+                    {t(item.desc)}
+                  </span>
                 </span>
-              </span>
+              )}
             </button>
           )
         })}
@@ -147,7 +173,18 @@ export function Layout({ page, onNavigate, children }: Props) {
 
       {/* 模型状态 */}
       <div className="border-t border-line p-3">
-        {hasModel ? (
+        {collapsed ? (
+          <div className="flex justify-center py-1.5">
+            <span
+              role="img"
+              aria-label={hasModel ? t('模型已配置') : t('尚未配置模型')}
+              title={hasModel ? t('模型已配置') : t('尚未配置模型')}
+              className={`h-2.5 w-2.5 rounded-full ${
+                hasModel ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+            />
+          </div>
+        ) : hasModel ? (
           <div className="flex items-center gap-2 px-2 py-1.5">
             <Pill tone="success" dot>
               {t('模型已配置')}
@@ -170,28 +207,57 @@ export function Layout({ page, onNavigate, children }: Props) {
   )
 
   return (
-    <div className="app-shell flex min-h-screen bg-app">
+    <div className="app-shell flex min-h-screen bg-app lg:h-screen lg:min-h-0 lg:overflow-hidden">
       {/* 桌面端固定侧栏 */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-surface">
-        <div className="flex items-center gap-2.5 border-b border-line px-5 py-4">
+      <aside
+        id="app-sidebar"
+        className={`hidden lg:flex lg:h-full lg:min-h-0 lg:shrink-0 lg:flex-col lg:overflow-hidden lg:border-r lg:border-line lg:bg-surface ${
+          sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-64'
+        }`}
+      >
+        <div
+          className={`flex border-b border-line ${
+            sidebarCollapsed
+              ? 'flex-col items-center gap-2 px-2 py-3'
+              : 'items-center gap-2 px-4 py-4'
+          }`}
+        >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-ink">
             <IconSparkle className="h-4 w-4" />
           </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold tracking-tight text-ink">
-              {t('叠影 Crossfade')}
+          {!sidebarCollapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold tracking-tight text-ink">
+                {t('叠影 Crossfade')}
+              </div>
+              <div className="truncate text-xs text-ink-3">
+                {t('角色驱动的跨 AI 工作台')}
+              </div>
             </div>
-            <div className="truncate text-xs text-ink-3">
-              {t('角色驱动的跨 AI 工作台')}
-            </div>
-          </div>
+          )}
+          {/* 改进需求 4.0 需求 2：收起 / 展开按钮 */}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-controls="app-sidebar"
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? t('展开侧边栏') : t('收起侧边栏')}
+            title={sidebarCollapsed ? t('展开侧边栏') : t('收起侧边栏')}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-elevated hover:text-ink focus-ring"
+          >
+            {sidebarCollapsed ? (
+              <IconChevronRight className="h-4 w-4" />
+            ) : (
+              <IconChevronLeft className="h-4 w-4" />
+            )}
+          </button>
         </div>
-        {navContent}
+        {renderNav(sidebarCollapsed)}
       </aside>
 
-      {/* 移动端抽屉 */}
+      {/* 移动端抽屉（app-drawer 用于背景图层级隔离：不能被强制 position:relative） */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="app-drawer fixed inset-0 z-50 lg:hidden">
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
@@ -221,13 +287,13 @@ export function Layout({ page, onNavigate, children }: Props) {
                 <IconX />
               </button>
             </div>
-            {navContent}
+            {renderNav(false)}
           </aside>
         </div>
       )}
 
-      {/* 主内容区 */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
+      {/* 主内容区：桌面端为唯一滚动容器，侧栏因此固定不动 */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden lg:h-full lg:min-h-0 lg:overflow-y-auto">
         <header className="sticky top-0 z-30 border-b border-line bg-surface/85 px-4 py-3 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             {/* 移动端菜单按钮 */}
